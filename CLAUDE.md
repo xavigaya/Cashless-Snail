@@ -8,6 +8,7 @@ Projecte: plataforma cashless multi-entitat per a esdeveniments. L’usuari treb
 - `pnpm typecheck` — comprova tots els paquets.
 - `pnpm test` — proves de punta a punta de l’API. Necessiten `TEST_DATABASE_URL` cap a una base de dades buida (s’esborra).
 - `pnpm --filter @cashless/shared test` — proves de la lògica pura.
+- `pnpm --filter @cashless/tpv test` — proves del client del TPV (amb els mòduls natius simulats).
 - `pnpm db:migrate`, `pnpm db:seed`.
 - `pnpm --filter @cashless/api build:edge` — genera l’Edge Function de Supabase (`supabase/functions/api/api.js`, no es versiona).
 - `cd apps/lector-nfc && go test ./...` — programa pont del lector NFC USB (Go; a Windows no necessita cgo).

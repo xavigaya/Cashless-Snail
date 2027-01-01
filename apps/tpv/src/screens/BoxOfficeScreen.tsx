@@ -6,15 +6,17 @@
  * i el tanca declarant l'efectiu comptat. Si troba obert el torn d'un company, el tanca ell (relleu).
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { formatCode, formatEuros, type Balance, type CashShift, type OperatorSession, type TerminalContext, type WristbandRef } from '@cashless/shared';
 import { ApiRequestError, newOperationId, type TpvApi } from '../api';
 import { BigButton, ErrorText, Header, NumberPad, ResultOverlay, Screen, styles as ui, type ResultState } from '../components';
-import { errorResult } from '../feedback';
+import { isStillUncertain, unconfirmedOperations, type BoxOfficeOperation } from '../attempts';
+import { errorResult, uncertainResult } from '../feedback';
 import { colors, sizes } from '../theme';
 import { WristbandReader } from '../WristbandReader';
 
 const QUICK_AMOUNTS = [500, 1000, 2000, 5000];
+const METHOD_LABELS = { cash: 'efectiu', card: 'targeta' } as const;
 
 type Current = { ref: WristbandRef; balance: Balance } | { ref: WristbandRef; balance: null };
 
@@ -36,8 +38,8 @@ export function BoxOfficeScreen({ api, context, session, onLogout }: { api: TpvA
   const [method, setMethod] = useState<'cash' | 'card'>('cash');
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<ResultState | null>(null);
-  // Identificador de l'operació en curs: es reutilitza només si es reintenta la mateixa operació.
-  const pendingId = useRef<{ key: string; id: string } | null>(null);
+  // Operació d'aquesta polsera que no s'ha pogut confirmar: cal repetir-la o descartar-la abans de fer-ne cap altra.
+  const [unconfirmed, setUnconfirmed] = useState<BoxOfficeOperation | null>(null);
 
   const [shift, setShift] = useState<ShiftState>({ kind: 'loading' });
 
@@ -61,25 +63,39 @@ export function BoxOfficeScreen({ api, context, session, onLogout }: { api: TpvA
 
   async function onRead(ref: WristbandRef) {
     setReading(false);
-    pendingId.current = null;
+    const show = (balance: Balance | null) => {
+      setCurrent({ ref, balance });
+      setUnconfirmed(unconfirmedOperations.find(context.terminal.id, ref, balance?.code ?? null));
+    };
+    await unconfirmedOperations.load();
     try {
-      setCurrent({ ref, balance: await api.balance(ref) });
+      show(await api.balance(ref));
     } catch (e) {
-      if (e instanceof ApiRequestError && e.error.code === 'WRISTBAND_NOT_FOUND') setCurrent({ ref, balance: null });
+      if (e instanceof ApiRequestError && e.error.code === 'WRISTBAND_NOT_FOUND') show(null);
       else setResult(errorResult(e, 'No s’ha pogut llegir la polsera'));
     }
   }
 
-  async function run<T>(key: string, action: (id: string) => Promise<T>, onOk: (value: T) => void, failTitle: string) {
+  /** Envia una operació nova, o repeteix amb el mateix identificador la que no s'havia confirmat. */
+  async function send(op: BoxOfficeOperation) {
     setBusy(true);
-    if (pendingId.current?.key !== key) pendingId.current = { key, id: newOperationId() };
+    const isRetry = unconfirmedOperations.has(op.id);
     try {
-      const value = await action(pendingId.current.id);
-      pendingId.current = null;
-      onOk(value);
+      await unconfirmedOperations.add(op);
+      const res =
+        op.kind === 'topup'
+          ? await api.topup(op.id, op.wristband, op.amountCents, op.method)
+          : await api.activate(op.id, op.wristband, op.method);
+      await unconfirmedOperations.remove(op.id);
+      setUnconfirmed(null);
+      setCustomDigits(null);
+      setCurrent({ ref: op.wristband, balance: res.balance });
+      setResult(successResult(op, res.balance, isRetry && res.replayed));
     } catch (e) {
-      if (!(e instanceof ApiRequestError && e.isNetwork)) pendingId.current = null;
-      setResult(errorResult(e, failTitle));
+      const uncertain = isStillUncertain(e, isRetry);
+      if (!uncertain) await unconfirmedOperations.remove(op.id);
+      setUnconfirmed(uncertain ? op : null);
+      setResult(uncertain ? uncertainResult(e) : errorResult(e, op.kind === 'topup' ? 'No s’ha pogut recarregar' : 'No s’ha pogut activar'));
       // El torn s'ha tancat (p. ex. des del backoffice): es torna a la pantalla de caixa.
       if (e instanceof ApiRequestError && e.error.code === 'SHIFT_NOT_OPEN') void loadShift();
     } finally {
@@ -87,39 +103,49 @@ export function BoxOfficeScreen({ api, context, session, onLogout }: { api: TpvA
     }
   }
 
-  const activate = () =>
-    void run(
-      `activate:${method}`,
-      (id) => api.activate(id, current!.ref, method),
-      (res) => {
-        setCurrent({ ref: current!.ref, balance: res.balance });
-        setResult({ ok: true, title: 'Polsera activada', detail: `Cobra ${formatEuros(price + deposit)} (${method === 'cash' ? 'efectiu' : 'targeta'})` });
-      },
-      'No s’ha pogut activar',
-    );
+  function successResult(op: BoxOfficeOperation, balance: Balance, alreadyRecorded: boolean): ResultState {
+    const title = op.kind === 'topup' ? `+${formatEuros(op.amountCents)}` : 'Polsera activada';
+    const charge = `${formatEuros(op.amountCents)} en ${METHOD_LABELS[op.method]}`;
+    if (alreadyRecorded) {
+      return { ok: true, title, detail: `Ja havia quedat registrada i no s’ha repetit. Cobra ${charge} només si encara no ho havies fet.` };
+    }
+    if (op.kind === 'activate') return { ok: true, title, detail: `Cobra ${charge}` };
+    const debt = current?.balance?.debtCents ?? 0;
+    return {
+      ok: true,
+      title,
+      detail: `Cobra ${charge}${debt > 0 ? ` · s’ha pagat un deute de ${formatEuros(debt)}` : ''} · saldo ${formatEuros(balance.availableCents)}`,
+    };
+  }
 
-  const topup = () =>
-    void run(
-      `topup:${effectiveAmount}:${method}`,
-      (id) => api.topup(id, current!.ref, effectiveAmount, method),
-      (res) => {
-        setCurrent({ ref: current!.ref, balance: res.balance });
-        setCustomDigits(null);
-        if (current!.balance && current!.balance.debtCents > 0) {
-          setResult({
-            ok: true,
-            title: `+${formatEuros(effectiveAmount)}`,
-            detail: `Cobra ${formatEuros(effectiveAmount)} en ${method === 'cash' ? 'efectiu' : 'targeta'} · s’ha pagat un deute de ${formatEuros(current!.balance.debtCents)} · saldo ${formatEuros(res.balance.availableCents)}`,
-          });
-          return;
-        }
-        setResult({
-          ok: true,
-          title: `+${formatEuros(effectiveAmount)}`,
-          detail: `Cobra ${formatEuros(effectiveAmount)} en ${method === 'cash' ? 'efectiu' : 'targeta'} · saldo ${formatEuros(res.balance.availableCents)}`,
-        });
-      },
-      'No s’ha pogut recarregar',
+  const start = (kind: BoxOfficeOperation['kind'], amountCents: number) =>
+    void send({
+      id: newOperationId(),
+      terminalId: context.terminal.id,
+      kind,
+      wristband: current!.ref,
+      code: current!.balance?.code ?? null,
+      amountCents,
+      method,
+    });
+  const activate = () => start('activate', price + deposit);
+  const topup = () => start('topup', effectiveAmount);
+
+  const discard = (op: BoxOfficeOperation) =>
+    Alert.alert(
+      'Descartar l’operació',
+      'Pot ser que ja estigui registrada. Mira el saldo de la polsera abans de tornar a cobrar. Vols descartar-la?',
+      [
+        { text: 'Enrere', style: 'cancel' },
+        {
+          text: 'Descarta',
+          style: 'destructive',
+          onPress: () => {
+            // Es torna a llegir el saldo, perquè es vegi si l'operació s'havia registrat.
+            void unconfirmedOperations.remove(op.id).then(() => onRead(op.wristband));
+          },
+        },
+      ],
     );
 
   if (shift.kind !== 'mine') {
@@ -188,51 +214,64 @@ export function BoxOfficeScreen({ api, context, session, onLogout }: { api: TpvA
               )}
             </View>
 
-            <Text style={local.label}>Forma de pagament</Text>
-            <View style={local.row}>
-              <BigButton label="Efectiu" tone={method === 'cash' ? 'accent' : 'neutral'} onPress={() => setMethod('cash')} style={{ flex: 1 }} />
-              <BigButton label="Targeta" tone={method === 'card' ? 'accent' : 'neutral'} onPress={() => setMethod('card')} style={{ flex: 1 }} />
-            </View>
-
-            {!current.balance || !current.balance.activatedInEvent ? (
-              <BigButton label={`Activa · ${formatEuros(price + deposit)}`} tone="accent" busy={busy} onPress={activate} style={{ marginTop: 20, minHeight: 80 }} />
+            {unconfirmed ? (
+              <View style={[local.card, { marginTop: 18, gap: 12 }]}>
+                <Text style={[ui.text, { color: colors.warn, textAlign: 'center' }]}>
+                  {unconfirmed.kind === 'topup' ? 'Recàrrega' : 'Activació'} de {formatEuros(unconfirmed.amountCents)} en{' '}
+                  {METHOD_LABELS[unconfirmed.method]} sense confirmar. Repeteix-la: si ja s’havia registrat, no es duplicarà.
+                </Text>
+                <BigButton label="Repeteix" tone="accent" busy={busy} onPress={() => void send(unconfirmed)} style={{ minHeight: 80 }} />
+                <BigButton label="Descarta" tone="ghost" disabled={busy} onPress={() => discard(unconfirmed)} />
+              </View>
             ) : (
               <>
-                <Text style={local.label}>Import a recarregar</Text>
+                <Text style={local.label}>Forma de pagament</Text>
                 <View style={local.row}>
-                  {QUICK_AMOUNTS.map((a) => (
-                    <BigButton
-                      key={a}
-                      label={formatEuros(a)}
-                      tone={customDigits === null && amount === a ? 'accent' : 'neutral'}
-                      onPress={() => {
-                        setCustomDigits(null);
-                        setAmount(a);
-                      }}
-                      style={{ flex: 1 }}
-                    />
-                  ))}
+                  <BigButton label="Efectiu" tone={method === 'cash' ? 'accent' : 'neutral'} onPress={() => setMethod('cash')} style={{ flex: 1 }} />
+                  <BigButton label="Targeta" tone={method === 'card' ? 'accent' : 'neutral'} onPress={() => setMethod('card')} style={{ flex: 1 }} />
                 </View>
-                {customDigits === null ? (
-                  <BigButton label="Un altre import" tone="ghost" onPress={() => setCustomDigits('')} style={{ marginTop: sizes.gap }} />
+
+                {!current.balance || !current.balance.activatedInEvent ? (
+                  <BigButton label={`Activa · ${formatEuros(price + deposit)}`} tone="accent" busy={busy} onPress={activate} style={{ marginTop: 20, minHeight: 80 }} />
                 ) : (
-                  <View style={{ marginTop: sizes.gap }}>
-                    <Text style={[local.balance, { fontSize: 36 }]}>{formatEuros(effectiveAmount)}</Text>
-                    <NumberPad
-                      onDigit={(d) => setCustomDigits((v) => ((v ?? '') + d).replace(/^0+/, '').slice(0, 3))}
-                      onDelete={() => setCustomDigits((v) => (v ?? '').slice(0, -1))}
-                      onClear={() => setCustomDigits('')}
+                  <>
+                    <Text style={local.label}>Import a recarregar</Text>
+                    <View style={local.row}>
+                      {QUICK_AMOUNTS.map((a) => (
+                        <BigButton
+                          key={a}
+                          label={formatEuros(a)}
+                          tone={customDigits === null && amount === a ? 'accent' : 'neutral'}
+                          onPress={() => {
+                            setCustomDigits(null);
+                            setAmount(a);
+                          }}
+                          style={{ flex: 1 }}
+                        />
+                      ))}
+                    </View>
+                    {customDigits === null ? (
+                      <BigButton label="Un altre import" tone="ghost" onPress={() => setCustomDigits('')} style={{ marginTop: sizes.gap }} />
+                    ) : (
+                      <View style={{ marginTop: sizes.gap }}>
+                        <Text style={[local.balance, { fontSize: 36 }]}>{formatEuros(effectiveAmount)}</Text>
+                        <NumberPad
+                          onDigit={(d) => setCustomDigits((v) => ((v ?? '') + d).replace(/^0+/, '').slice(0, 3))}
+                          onDelete={() => setCustomDigits((v) => (v ?? '').slice(0, -1))}
+                          onClear={() => setCustomDigits('')}
+                        />
+                      </View>
+                    )}
+                    <BigButton
+                      label={`Recarrega ${formatEuros(effectiveAmount)}`}
+                      tone="accent"
+                      busy={busy}
+                      disabled={effectiveAmount <= 0 || current.balance.status !== 'active'}
+                      onPress={topup}
+                      style={{ marginTop: 20, minHeight: 80 }}
                     />
-                  </View>
+                  </>
                 )}
-                <BigButton
-                  label={`Recarrega ${formatEuros(effectiveAmount)}`}
-                  tone="accent"
-                  busy={busy}
-                  disabled={effectiveAmount <= 0 || current.balance.status !== 'active'}
-                  onPress={topup}
-                  style={{ marginTop: 20, minHeight: 80 }}
-                />
               </>
             )}
 

@@ -54,6 +54,8 @@ Backoffice (React) ───────────┘
 
 ## Mancances
 
+Descriuen `main`. M1 i M2 estan corregides a la branca `cashless-snail-spec`, pendents de provar en un Android amb polseres.
+
 | # | Gravetat | Mancança | Evidència | Resposta |
 | --- | --- | --- | --- | --- |
 | M1 | Alta | Després d'un error 5xx, el TPV canvia l'identificador: si l'operació ja s'havia registrat, repetir-la la pot duplicar | Canvi d'identificador **V**; duplicat **I** · `SellScreen.tsx`, `BoxOfficeScreen.tsx` | `reintents-segurs-errors-servidor` |

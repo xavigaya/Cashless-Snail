@@ -9,7 +9,8 @@ import { FlatList, Modal, Pressable, StyleSheet, Text, useWindowDimensions, View
 import { formatEuros, MOVEMENT_TYPE_LABELS, type Movement, type OperatorSession, type Product, type TerminalContext, type WristbandRef } from '@cashless/shared';
 import { ApiRequestError, newOperationId, type TpvApi } from '../api';
 import { BigButton, ErrorText, Header, ResultOverlay, Screen, styles as ui, type ResultState } from '../components';
-import { errorResult } from '../feedback';
+import { SaleAttempts } from '../attempts';
+import { errorResult, uncertainResult } from '../feedback';
 import { loadCatalog, offlineQueue, saveCatalog, wristbandKey, type QueueState } from '../offline';
 import { colors, sizes } from '../theme';
 import { WristbandReader } from '../WristbandReader';
@@ -24,9 +25,9 @@ export function SellScreen({ api, context, session, onLogout }: { api: TpvApi; c
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<ResultState | null>(null);
   const [showVoids, setShowVoids] = useState(false);
-  // L'identificador es manté si es reintenta la mateixa venda, perquè el servidor no la dupliqui.
-  // Només es reutilitza si es repeteix exactament la mateixa venda (mateixa polsera i cistella).
-  const pendingSaleId = useRef<{ key: string; id: string } | null>(null);
+  // Si el resultat és incert, repetir la mateixa venda (mateixa polsera i cistella) fa servir
+  // el mateix identificador, perquè el servidor no la dupliqui.
+  const attempts = useRef(new SaleAttempts(newOperationId)).current;
   const { width } = useWindowDimensions();
   const columns = Math.max(2, Math.floor(width / 170));
 
@@ -41,7 +42,7 @@ export function SellScreen({ api, context, session, onLogout }: { api: TpvApi; c
       void saveCatalog(list);
       setLoadError(null);
     } catch (e) {
-      const cached = e instanceof ApiRequestError && e.isNetwork ? await loadCatalog() : null;
+      const cached = e instanceof ApiRequestError && e.isUnavailable ? await loadCatalog() : null;
       if (cached) {
         setProducts(cached);
         setLoadError(null);
@@ -62,11 +63,11 @@ export function SellScreen({ api, context, session, onLogout }: { api: TpvApi; c
   const total = lines.reduce((sum, [id, q]) => sum + (byId.get(id)?.priceCents ?? 0) * q, 0);
 
   const add = (id: string) => {
-    pendingSaleId.current = null;
+    attempts.clear();
     setCart((c) => ({ ...c, [id]: (c[id] ?? 0) + 1 }));
   };
   const clear = () => {
-    pendingSaleId.current = null;
+    attempts.clear();
     setCart({});
   };
 
@@ -74,27 +75,25 @@ export function SellScreen({ api, context, session, onLogout }: { api: TpvApi; c
     setReading(null);
     setBusy(true);
     const key = `${wristbandKey(wristband)}|${JSON.stringify(lines)}`;
-    if (pendingSaleId.current?.key !== key) pendingSaleId.current = { key, id: newOperationId() };
-    const saleId = pendingSaleId.current.id;
+    const saleId = attempts.idFor(key);
     try {
       const res = await api.sale(
         saleId,
         wristband,
         lines.map(([productId, quantity]) => ({ productId, quantity })),
       );
-      pendingSaleId.current = null;
+      attempts.clear();
       setCart({});
       setResult({ ok: true, title: formatEuros(res.movement.amountCents), detail: `Saldo restant: ${formatEuros(res.balance.availableCents)}` });
       // Hi ha connexió: és un bon moment per enviar les vendes pendents.
       void offlineQueue.sync(api, context.terminal.id);
     } catch (e) {
-      if (e instanceof ApiRequestError && e.isNetwork) {
+      const uncertain = attempts.failed(key, saleId, e);
+      if (e instanceof ApiRequestError && e.isUnavailable) {
         await chargeOffline(wristband, saleId);
         return;
       }
-      // El servidor l'ha rebutjada: el proper intent farà servir un identificador nou.
-      pendingSaleId.current = null;
-      setResult(errorResult(e, 'No s’ha pogut cobrar'));
+      setResult(uncertain ? uncertainResult(e) : errorResult(e, 'No s’ha pogut cobrar'));
     } finally {
       setBusy(false);
     }
@@ -115,7 +114,7 @@ export function SellScreen({ api, context, session, onLogout }: { api: TpvApi; c
             ? 'En aquest esdeveniment no es pot cobrar sense connexió.'
             : `Sense connexió només es pot cobrar fins a ${formatEuros(offlineLimit)} per polsera` +
               (pendingForWristband > 0 ? ` (aquesta ja té ${formatEuros(pendingForWristband)} pendents)` : '') +
-              '. Torna-ho a provar.',
+              '. Torna-ho a provar amb la mateixa polsera.',
       });
       return;
     }
@@ -128,7 +127,7 @@ export function SellScreen({ api, context, session, onLogout }: { api: TpvApi; c
       totalCents: total,
       clientCreatedAt: new Date().toISOString(),
     });
-    pendingSaleId.current = null;
+    attempts.clear();
     setCart({});
     setResult({ ok: true, warn: true, title: formatEuros(total), detail: 'Cobrat sense connexió. S’enviarà quan torni la xarxa.' });
   }

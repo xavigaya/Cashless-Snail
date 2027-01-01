@@ -16,6 +16,10 @@ El servidor ja és idempotent per identificador i dona el mateix hash a la venda
 - **Només 502, 503 i 504 passen a sense connexió.** Un 500 pot ser un error del programa i es podria repetir en totes les vendes: es mostra com a incert.
 - **A la taquilla, la clau de l’operació inclou la polsera.** Avui l’identificador s’esborra en llegir qualsevol polsera.
 
+- **Un 4xx no sempre resol un intent incert.** Un 401 o un 429 en un reintent es responen abans de mirar l’identificador: només 409, 422 i `WRISTBAND_NOT_FOUND` demostren que l’operació no estava registrada.
+- **Les operacions de taquilla es desen al mòbil abans d’enviar-les**, i bloquegen altres cobraments d’aquella polsera fins que es repeteixen o es descarten. Les vendes incertes es conserven mentre no canviï la cistella ni se surti de la sessió.
+- **L’obertura de l’app i el catàleg** també fan servir les dades desades amb 502, 503 i 504.
+
 ## Risks / Trade-offs
 
 - [Dues recàrregues iguals i volgudes a la mateixa polsera després d’un error] → el resultat repetit s’ha d’indicar a la pantalla (`replayed`), i es pot descartar l’operació incerta.

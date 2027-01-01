@@ -3,6 +3,16 @@ import { formatEuros } from '@cashless/shared';
 import { ApiRequestError } from './api';
 import type { ResultState } from './components';
 
+/** No se sap si l'operació s'ha registrat: cal repetir-la igual, perquè el servidor la reconegui. */
+export function uncertainResult(error: unknown): ResultState {
+  const cause = error instanceof ApiRequestError && !error.isUncertain ? ` (${error.message})` : '';
+  return {
+    ok: false,
+    title: 'Sense confirmar',
+    detail: `No sabem si s’ha registrat${cause}. Repeteix-ho amb la mateixa polsera: no es cobrarà dues vegades.`,
+  };
+}
+
 export function errorResult(error: unknown, fallback = 'No s’ha pogut fer l’operació'): ResultState {
   if (!(error instanceof ApiRequestError)) {
     return { ok: false, title: fallback, detail: error instanceof Error ? error.message : undefined };
