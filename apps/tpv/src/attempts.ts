@@ -5,7 +5,7 @@
  * l'operació. En aquest cas es conserva l'identificador: en repetir-la, el servidor la reconeix i no la duplica.
  */
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import type { WristbandRef } from '@cashless/shared';
+import { isValidCode, topupSchema, type WristbandRef } from '@cashless/shared';
 import { ApiRequestError } from './api';
 import { wristbandKey } from './offline';
 
@@ -21,21 +21,41 @@ export function isStillUncertain(error: unknown, wasUncertain: boolean): boolean
   return wasUncertain || error.earlierAttemptLost;
 }
 
-/** Identificadors de les vendes incertes de la cistella actual, per polsera i contingut. */
+export type ReadingKind = 'nfc' | 'code';
+const readingKind = (ref: WristbandRef): ReadingKind => (ref.uid ? 'nfc' : 'code');
+
+interface UncertainSale {
+  id: string;
+  cart: string;
+  reading: ReadingKind;
+}
+
+/** Vendes incertes de la cistella actual, per polsera i contingut. */
 export class SaleAttempts {
-  private readonly uncertain = new Map<string, string>();
+  private readonly uncertain = new Map<string, UncertainSale>();
 
   constructor(private readonly newId: () => string) {}
 
   /** Identificador per a aquesta venda: el de l'intent incert, si n'hi ha, o un de nou. */
-  idFor(key: string): string {
-    return this.uncertain.get(key) ?? this.newId();
+  idFor(wristband: WristbandRef, cart: string): string {
+    return this.uncertain.get(this.key(wristband, cart))?.id ?? this.newId();
+  }
+
+  /**
+   * Si la cistella té una venda incerta feta amb l'altre tipus de lectura, retorna quin era.
+   * El terminal no pot saber si un UID i un codi són la mateixa polsera: cobrar-la podria duplicar la venda.
+   */
+  needsSameReading(wristband: WristbandRef, cart: string): ReadingKind | null {
+    if (this.uncertain.has(this.key(wristband, cart))) return null;
+    const other = [...this.uncertain.values()].find((s) => s.cart === cart && s.reading !== readingKind(wristband));
+    return other?.reading ?? null;
   }
 
   /** Anota l'error d'un intent. Retorna si el resultat és incert. */
-  failed(key: string, id: string, error: unknown): boolean {
+  failed(wristband: WristbandRef, cart: string, id: string, error: unknown): boolean {
+    const key = this.key(wristband, cart);
     const uncertain = isStillUncertain(error, this.uncertain.has(key));
-    if (uncertain) this.uncertain.set(key, id);
+    if (uncertain) this.uncertain.set(key, { id, cart, reading: readingKind(wristband) });
     else this.uncertain.delete(key);
     return uncertain;
   }
@@ -43,6 +63,10 @@ export class SaleAttempts {
   /** La cistella ha canviat o ja s'ha cobrat: la propera venda és una altra. */
   clear(): void {
     this.uncertain.clear();
+  }
+
+  private key(wristband: WristbandRef, cart: string): string {
+    return `${wristbandKey(wristband)}|${cart}`;
   }
 }
 
@@ -60,6 +84,30 @@ export interface BoxOfficeOperation {
 
 const STORAGE_KEY = 'cashless.boxOffice.unconfirmed';
 
+/** Comprova cada camp amb les mateixes regles que l'API. */
+function isOperation(value: unknown): value is BoxOfficeOperation {
+  const o = value as Partial<BoxOfficeOperation> | null;
+  if (typeof o !== 'object' || o === null) return false;
+  const { id, wristband, amountCents, method } = topupSchema.shape;
+  const common =
+    id.safeParse(o.id).success &&
+    id.safeParse(o.terminalId).success &&
+    wristband.safeParse(o.wristband).success &&
+    method.safeParse(o.method).success;
+  if (!common) return false;
+  const knownCode = typeof o.code === 'string' && isValidCode(o.code);
+  // Sense el codi, una recàrrega feta per NFC no es reconeixeria per QR. Només una polsera nova pot no tenir-ne.
+  if (o.kind === 'topup') return knownCode && amountCents.safeParse(o.amountCents).success;
+  return o.kind === 'activate' && (knownCode || o.code === null) && Number.isSafeInteger(o.amountCents) && o.amountCents! >= 0;
+}
+
+/** Unes dades malmeses poden amagar una operació pendent: falla en lloc de donar-les per buides. */
+function parseOperations(raw: string): BoxOfficeOperation[] {
+  const list: unknown = JSON.parse(raw);
+  if (!Array.isArray(list) || !list.every(isOperation)) throw new Error('Les operacions desades estan malmeses');
+  return list;
+}
+
 /**
  * Operacions de taquilla sense confirmar. Es desen al dispositiu abans d'enviar-les,
  * perquè no es perdin si l'app es tanca a mig cobrament.
@@ -67,15 +115,19 @@ const STORAGE_KEY = 'cashless.boxOffice.unconfirmed';
 export class UnconfirmedOperations {
   private items: BoxOfficeOperation[] = [];
   private loaded: Promise<void> | null = null;
-  private writes: Promise<void> = Promise.resolve();
+  /** Els canvis es fan d'un en un: cada canvi parteix de l'estat que ha deixat l'anterior. */
+  private lock: Promise<void> = Promise.resolve();
 
+  /** Falla si les dades no es poden llegir o interpretar, i llavors no es pot operar; la crida següent ho torna a provar. */
   load(): Promise<void> {
     this.loaded ??= (async () => {
       try {
         const raw = await AsyncStorage.getItem(STORAGE_KEY);
-        if (raw) this.items = JSON.parse(raw) as BoxOfficeOperation[];
-      } catch {
-        // Sense dades llegibles: es comença de nou.
+        // Només l'absència de dades vol dir que no hi ha res pendent.
+        this.items = raw === null ? [] : parseOperations(raw);
+      } catch (error) {
+        this.loaded = null;
+        throw error;
       }
     })();
     return this.loaded;
@@ -96,23 +148,31 @@ export class UnconfirmedOperations {
     );
   }
 
-  async add(operation: BoxOfficeOperation): Promise<void> {
-    await this.load();
-    if (this.has(operation.id)) return;
-    this.items = [...this.items, operation];
-    await this.persist();
+  /** Desa l'operació. Si falla, l'operació no s'ha d'enviar: no es podria reconèixer després d'un reinici. */
+  add(operation: BoxOfficeOperation): Promise<void> {
+    return this.mutate(async () => {
+      if (this.has(operation.id)) return;
+      const items = [...this.items, operation];
+      await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(items));
+      this.items = items;
+    });
   }
 
-  async remove(id: string): Promise<void> {
-    await this.load();
-    this.items = this.items.filter((o) => o.id !== id);
-    await this.persist();
+  remove(id: string): Promise<void> {
+    return this.mutate(async () => {
+      this.items = this.items.filter((o) => o.id !== id);
+      // Si no es pot esborrar, després d'un reinici es demanarà repetir-la, i el servidor no la duplicarà.
+      await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(this.items)).catch(() => undefined);
+    });
   }
 
-  private persist(): Promise<void> {
-    // Les escriptures van en ordre. Si el dispositiu no pot desar, l'operació es conserva en memòria.
-    this.writes = this.writes.then(() => AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(this.items))).catch(() => undefined);
-    return this.writes;
+  private mutate(change: () => Promise<void>): Promise<void> {
+    const run = this.lock.then(async () => {
+      await this.load();
+      await change();
+    });
+    this.lock = run.catch(() => undefined);
+    return run;
   }
 }
 

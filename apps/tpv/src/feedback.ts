@@ -1,6 +1,7 @@
 /** Converteix errors de l'API en missatges clars per a la pantalla de resultat. */
 import { formatEuros } from '@cashless/shared';
 import { ApiRequestError } from './api';
+import type { ReadingKind } from './attempts';
 import type { ResultState } from './components';
 
 /** No se sap si l'operació s'ha registrat: cal repetir-la igual, perquè el servidor la reconegui. */
@@ -11,6 +12,20 @@ export function uncertainResult(error: unknown): ResultState {
     title: 'Sense confirmar',
     detail: `No sabem si s’ha registrat${cause}. Repeteix-ho amb la mateixa polsera: no es cobrarà dues vegades.`,
   };
+}
+
+/** La venda incerta es va fer amb l'altre tipus de lectura: no es pot saber si és la mateixa polsera. */
+export function sameReadingResult(expected: ReadingKind): ResultState {
+  return {
+    ok: false,
+    title: 'Venda sense confirmar',
+    detail: `Torna a llegir la polsera ${expected === 'nfc' ? 'per NFC' : 'amb el QR o el codi'}, com la primera vegada. Si és una altra persona, buida la cistella i torna a començar.`,
+  };
+}
+
+/** El dispositiu no pot desar o llegir les operacions de taquilla: no s'ha enviat res. */
+export function storageErrorResult(): ResultState {
+  return { ok: false, title: 'No s’ha enviat', detail: 'El mòbil no pot accedir a les operacions desades. No cobris res. Torna-ho a provar; si continua igual, fes servir un altre mòbil i avisa el responsable.' };
 }
 
 export function errorResult(error: unknown, fallback = 'No s’ha pogut fer l’operació'): ResultState {

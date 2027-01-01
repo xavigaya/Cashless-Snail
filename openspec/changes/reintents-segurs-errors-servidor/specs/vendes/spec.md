@@ -10,3 +10,8 @@ El terminal SHALL conservar l’identificador d’una venda quan la resposta sig
 #### Scenario: Error 500
 - **WHEN** el servidor respon 500
 - **THEN** la pantalla indica que el resultat no s’ha pogut confirmar i demana repetir el cobrament amb la mateixa polsera
+
+#### Scenario: Canvi entre NFC i codi amb resultat incert
+- **GIVEN** una venda incerta feta llegint la polsera per NFC
+- **WHEN** l’operador repeteix la mateixa cistella llegint un QR o un codi
+- **THEN** no s’envia cap venda i la pantalla demana llegir la polsera com la primera vegada, o buidar la cistella si és una altra persona

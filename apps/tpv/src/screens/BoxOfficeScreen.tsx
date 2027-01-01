@@ -11,7 +11,7 @@ import { formatCode, formatEuros, type Balance, type CashShift, type OperatorSes
 import { ApiRequestError, newOperationId, type TpvApi } from '../api';
 import { BigButton, ErrorText, Header, NumberPad, ResultOverlay, Screen, styles as ui, type ResultState } from '../components';
 import { isStillUncertain, unconfirmedOperations, type BoxOfficeOperation } from '../attempts';
-import { errorResult, uncertainResult } from '../feedback';
+import { errorResult, storageErrorResult, uncertainResult } from '../feedback';
 import { colors, sizes } from '../theme';
 import { WristbandReader } from '../WristbandReader';
 
@@ -63,16 +63,28 @@ export function BoxOfficeScreen({ api, context, session, onLogout }: { api: TpvA
 
   async function onRead(ref: WristbandRef) {
     setReading(false);
+    // Mentre es llegeix la polsera nova no es pot operar amb l'anterior.
+    setCurrent(null);
+    setUnconfirmed(null);
+    setBusy(true);
     const show = (balance: Balance | null) => {
       setCurrent({ ref, balance });
       setUnconfirmed(unconfirmedOperations.find(context.terminal.id, ref, balance?.code ?? null));
     };
-    await unconfirmedOperations.load();
+    try {
+      await unconfirmedOperations.load();
+    } catch {
+      setResult(storageErrorResult());
+      setBusy(false);
+      return;
+    }
     try {
       show(await api.balance(ref));
     } catch (e) {
       if (e instanceof ApiRequestError && e.error.code === 'WRISTBAND_NOT_FOUND') show(null);
       else setResult(errorResult(e, 'No s’ha pogut llegir la polsera'));
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -82,6 +94,12 @@ export function BoxOfficeScreen({ api, context, session, onLogout }: { api: TpvA
     const isRetry = unconfirmedOperations.has(op.id);
     try {
       await unconfirmedOperations.add(op);
+    } catch {
+      setResult(storageErrorResult());
+      setBusy(false);
+      return;
+    }
+    try {
       const res =
         op.kind === 'topup'
           ? await api.topup(op.id, op.wristband, op.amountCents, op.method)
@@ -169,8 +187,8 @@ export function BoxOfficeScreen({ api, context, session, onLogout }: { api: TpvA
         subtitle={`${session.operator.name} · caixa oberta a les ${time(shift.shift.openedAt)}`}
         right={
           <View style={{ flexDirection: 'row', gap: 8 }}>
-            <BigButton label="Tanca caixa" tone="ghost" onPress={() => setShift({ kind: 'closing', shift: shift.shift })} style={local.headerButton} />
-            <BigButton label="Surt" tone="ghost" onPress={onLogout} style={local.headerButton} />
+            <BigButton label="Tanca caixa" tone="ghost" disabled={busy} onPress={() => setShift({ kind: 'closing', shift: shift.shift })} style={local.headerButton} />
+            <BigButton label="Surt" tone="ghost" disabled={busy} onPress={onLogout} style={local.headerButton} />
           </View>
         }
       />
@@ -182,7 +200,7 @@ export function BoxOfficeScreen({ api, context, session, onLogout }: { api: TpvA
               Polsera: {formatEuros(price)}
               {deposit > 0 ? ` + fiança ${formatEuros(deposit)}` : ''}
             </Text>
-            <BigButton label="Llegeix una polsera" tone="accent" onPress={() => setReading(true)} style={{ minHeight: 120 }} />
+            <BigButton label="Llegeix una polsera" tone="accent" busy={busy} onPress={() => setReading(true)} style={{ minHeight: 120 }} />
           </View>
         ) : (
           <>
@@ -276,8 +294,8 @@ export function BoxOfficeScreen({ api, context, session, onLogout }: { api: TpvA
             )}
 
             <View style={[local.row, { marginTop: 20 }]}>
-              <BigButton label="Una altra polsera" tone="ghost" onPress={() => setReading(true)} style={{ flex: 1 }} />
-              <BigButton label="Acaba" tone="ghost" onPress={() => setCurrent(null)} style={{ flex: 1 }} />
+              <BigButton label="Una altra polsera" tone="ghost" disabled={busy} onPress={() => setReading(true)} style={{ flex: 1 }} />
+              <BigButton label="Acaba" tone="ghost" disabled={busy} onPress={() => setCurrent(null)} style={{ flex: 1 }} />
             </View>
           </>
         )}

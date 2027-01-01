@@ -10,8 +10,8 @@ import { formatEuros, MOVEMENT_TYPE_LABELS, type Movement, type OperatorSession,
 import { ApiRequestError, newOperationId, type TpvApi } from '../api';
 import { BigButton, ErrorText, Header, ResultOverlay, Screen, styles as ui, type ResultState } from '../components';
 import { SaleAttempts } from '../attempts';
-import { errorResult, uncertainResult } from '../feedback';
-import { loadCatalog, offlineQueue, saveCatalog, wristbandKey, type QueueState } from '../offline';
+import { errorResult, sameReadingResult, uncertainResult } from '../feedback';
+import { loadCatalog, offlineQueue, saveCatalog, type QueueState } from '../offline';
 import { colors, sizes } from '../theme';
 import { WristbandReader } from '../WristbandReader';
 
@@ -73,9 +73,14 @@ export function SellScreen({ api, context, session, onLogout }: { api: TpvApi; c
 
   async function charge(wristband: WristbandRef) {
     setReading(null);
+    const cartKey = JSON.stringify(lines);
+    const expected = attempts.needsSameReading(wristband, cartKey);
+    if (expected) {
+      setResult(sameReadingResult(expected));
+      return;
+    }
     setBusy(true);
-    const key = `${wristbandKey(wristband)}|${JSON.stringify(lines)}`;
-    const saleId = attempts.idFor(key);
+    const saleId = attempts.idFor(wristband, cartKey);
     try {
       const res = await api.sale(
         saleId,
@@ -88,7 +93,7 @@ export function SellScreen({ api, context, session, onLogout }: { api: TpvApi; c
       // Hi ha connexió: és un bon moment per enviar les vendes pendents.
       void offlineQueue.sync(api, context.terminal.id);
     } catch (e) {
-      const uncertain = attempts.failed(key, saleId, e);
+      const uncertain = attempts.failed(wristband, cartKey, saleId, e);
       if (e instanceof ApiRequestError && e.isUnavailable) {
         await chargeOffline(wristband, saleId);
         return;

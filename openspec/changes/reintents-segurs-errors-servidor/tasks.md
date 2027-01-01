@@ -15,3 +15,10 @@
 
 - [x] 3.1 Provar contra l’API real el cas «registrada però resposta 504» per a venda, recàrrega i activació
 - [ ] 3.2 Repetir-ho en un Android amb polseres i comprovar el llibre de moviments
+
+## 4. Correccions de la revisió amb Codex
+
+- [x] 4.1 No enviar operacions de taquilla que no s’han pogut desar
+- [x] 4.2 Reintentar la lectura de les operacions pendents sense sobreescriure-les
+- [x] 4.3 Impedir el canvi entre NFC i codi en repetir una venda incerta
+- [x] 4.4 Bloquejar el canvi de polsera a la taquilla mentre s’espera una resposta

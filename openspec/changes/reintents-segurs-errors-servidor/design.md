@@ -19,6 +19,8 @@ El servidor ja és idempotent per identificador i dona el mateix hash a la venda
 - **Un 4xx no sempre resol un intent incert.** Un 401 o un 429 en un reintent es responen abans de mirar l’identificador: només 409, 422 i `WRISTBAND_NOT_FOUND` demostren que l’operació no estava registrada.
 - **Les operacions de taquilla es desen al mòbil abans d’enviar-les**, i bloquegen altres cobraments d’aquella polsera fins que es repeteixen o es descarten. Les vendes incertes es conserven mentre no canviï la cistella ni se surti de la sessió.
 - **L’obertura de l’app i el catàleg** també fan servir les dades desades amb 502, 503 i 504.
+- **Sense desar, no s’envia.** Si el mòbil no pot desar l’operació de taquilla, no es cobra. Si no pot llegir o interpretar les pendents, es torna a provar a la lectura següent i mentrestant no s’opera.
+- **Una venda incerta només es repeteix amb el mateix tipus de lectura.** Sense servidor, el terminal no pot saber si un UID i un codi són la mateixa polsera, i la referència forma part del `request_hash`. Alternativa descartada: consultar el saldo per relacionar-los, perquè afegeix una crida que també pot fallar.
 
 ## Risks / Trade-offs
 

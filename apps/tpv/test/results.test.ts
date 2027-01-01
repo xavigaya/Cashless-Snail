@@ -4,6 +4,7 @@ import { ApiRequestError, TpvApi } from '../src/api';
 import { isStillUncertain, SaleAttempts, UnconfirmedOperations, type BoxOfficeOperation } from '../src/attempts';
 import { errorResult, uncertainResult } from '../src/feedback';
 import { offlineQueue } from '../src/offline';
+import { broken, data } from './stubs/async-storage';
 
 const ref = { uid: '04A23B11' };
 const json = (status: number, body: unknown) => async () => Response.json(body, { status });
@@ -84,31 +85,131 @@ const apiError = (statusCode: number) => new ApiRequestError({ statusCode, code:
 test('venda incerta: es conserva l’identificador per polsera, també si es prova amb una altra', () => {
   let n = 0;
   const attempts = new SaleAttempts(() => `id-${++n}`);
-  const a = attempts.idFor('A');
-  assert.equal(attempts.failed('A', a, apiError(504)), true);
-  const b = attempts.idFor('B');
+  const A = { uid: '04AAAAAA' };
+  const B = { uid: '04BBBBBB' };
+  const a = attempts.idFor(A, 'cistella');
+  assert.equal(attempts.failed(A, 'cistella', a, apiError(504)), true);
+  const b = attempts.idFor(B, 'cistella');
   assert.notEqual(b, a);
-  assert.equal(attempts.failed('B', b, apiError(422)), false);
-  assert.equal(attempts.idFor('A'), a);
-  assert.notEqual(attempts.idFor('B'), b);
+  assert.equal(attempts.failed(B, 'cistella', b, apiError(422)), false);
+  assert.equal(attempts.idFor(A, 'cistella'), a);
+  assert.notEqual(attempts.idFor(B, 'cistella'), b);
   attempts.clear();
-  assert.notEqual(attempts.idFor('A'), a);
+  assert.notEqual(attempts.idFor(A, 'cistella'), a);
 });
 
-const topup: BoxOfficeOperation = { id: 'op-1', terminalId: 't1', kind: 'topup', wristband: ref, code: 'ABCDEFGHJK', amountCents: 1000, method: 'cash' };
+test('venda incerta: no es pot repetir canviant entre NFC i codi', () => {
+  for (const [first, second] of [[ref, { code: 'ABCDEFGHJK' }], [{ code: 'ABCDEFGHJK' }, ref]]) {
+    const attempts = new SaleAttempts(() => 'id');
+    assert.equal(attempts.needsSameReading(second!, 'cistella'), null);
+    attempts.failed(first!, 'cistella', 'id', apiError(500));
+    assert.equal(attempts.needsSameReading(first!, 'cistella'), null);
+    assert.equal(attempts.needsSameReading(second!, 'cistella'), first === ref ? 'nfc' : 'code');
+    assert.equal(attempts.needsSameReading(second!, 'una altra'), null);
+    attempts.failed(first!, 'cistella', 'id', apiError(422));
+    assert.equal(attempts.needsSameReading(second!, 'cistella'), null);
+  }
+});
+
+const OP_1 = '11111111-1111-4111-8111-111111111111';
+const OP_2 = '21111111-1111-4111-8111-111111111111';
+const OP_3 = '31111111-1111-4111-8111-111111111111';
+const T1 = '12222222-2222-4222-8222-222222222222';
+const T2 = '22222222-2222-4222-8222-222222222222';
+const topup: BoxOfficeOperation = { id: OP_1, terminalId: T1, kind: 'topup', wristband: ref, code: 'ABCDEFGHJK', amountCents: 1000, method: 'cash' };
 
 test('taquilla: l’operació sense confirmar sobreviu a un reinici i es reconeix per UID o per codi', async () => {
   await new UnconfirmedOperations().add(topup);
   const restarted = new UnconfirmedOperations();
   await restarted.load();
-  assert.deepEqual(restarted.find('t1', ref, null), topup);
-  assert.deepEqual(restarted.find('t1', { code: 'ABCDEFGHJK' }, 'ABCDEFGHJK'), topup);
-  assert.equal(restarted.find('t1', { uid: '04FFFFFF' }, null), null);
-  assert.equal(restarted.find('t2', ref, null), null);
-  await restarted.remove('op-1');
+  assert.deepEqual(restarted.find(T1, ref, null), topup);
+  assert.deepEqual(restarted.find(T1, { code: 'ABCDEFGHJK' }, 'ABCDEFGHJK'), topup);
+  assert.equal(restarted.find(T1, { uid: '04FFFFFF' }, null), null);
+  assert.equal(restarted.find(T2, ref, null), null);
+  await restarted.remove(OP_1);
   const again = new UnconfirmedOperations();
   await again.load();
-  assert.equal(again.find('t1', ref, null), null);
+  assert.equal(again.find(T1, ref, null), null);
+});
+
+test('taquilla: si no es pot desar l’operació, falla i no queda com a enviada', async () => {
+  const ops = new UnconfirmedOperations();
+  broken.write = true;
+  try {
+    await assert.rejects(ops.add(topup));
+  } finally {
+    broken.write = false;
+  }
+  assert.equal(ops.has(OP_1), false);
+  await ops.add(topup);
+  assert.equal(ops.has(OP_1), true);
+  await ops.remove(OP_1);
+});
+
+test('taquilla: una lectura fallida no és una cua buida, es reintenta i no esborra res', async () => {
+  await new UnconfirmedOperations().add(topup);
+  const restarted = new UnconfirmedOperations();
+  broken.read = true;
+  try {
+    await assert.rejects(restarted.load());
+    await assert.rejects(restarted.add({ ...topup, id: OP_2 }));
+  } finally {
+    broken.read = false;
+  }
+  await restarted.add({ ...topup, id: OP_3, kind: 'activate', wristband: { uid: '04FFFFFF' }, code: null });
+  const again = new UnconfirmedOperations();
+  await again.load();
+  assert.equal(again.has(OP_1), true);
+  assert.equal(again.has(OP_2), false);
+  assert.equal(again.has(OP_3), true);
+  await again.remove(OP_1);
+  await again.remove(OP_3);
+});
+
+test('taquilla: unes dades malmeses bloquegen les operacions i no se sobreescriuen', async () => {
+  const storageKey = 'cashless.boxOffice.unconfirmed';
+  for (const damaged of ['[{"id":"op-1"', '{"id":"op-1"}', 'null', '', '[null]', '[{"id":"op-1"}]']) {
+    data.set(storageKey, damaged);
+    const ops = new UnconfirmedOperations();
+    await assert.rejects(ops.load(), damaged);
+    await assert.rejects(ops.add(topup), damaged);
+    assert.equal(data.get(storageKey), damaged);
+  }
+  data.delete(storageKey);
+});
+
+test('taquilla: una operació amb un camp absent o incorrecte es tracta com a dades malmeses', async () => {
+  const storageKey = 'cashless.boxOffice.unconfirmed';
+  const wrong: Record<string, unknown>[] = [
+    { code: undefined }, { code: 123 }, { code: '' }, { code: null },
+    { id: '' }, { id: 'op-1' }, { terminalId: 1 }, { terminalId: 't1' }, { kind: 'x' }, { method: 'x' },
+    { kind: 'activate', method: undefined }, { kind: 'activate', amountCents: -1 },
+    { amountCents: 0 }, { amountCents: 100001 }, { amountCents: 10.5 }, { amountCents: -1 }, { amountCents: '1000' },
+    { wristband: {} }, { wristband: { uid: 4 } }, { wristband: { uid: 4, code: 'ABCDEFGHJK' } },
+  ];
+  for (const change of wrong) {
+    data.set(storageKey, JSON.stringify([{ ...topup, ...change }]));
+    await assert.rejects(new UnconfirmedOperations().load(), JSON.stringify(change));
+  }
+  // Correcte: la recàrrega màxima, i una activació gratuïta d'una polsera nova, que encara no té codi conegut.
+  data.set(storageKey, JSON.stringify([{ ...topup, amountCents: 100000 }, { ...topup, id: OP_2, kind: 'activate', code: null, amountCents: 0 }]));
+  const ops = new UnconfirmedOperations();
+  await ops.load();
+  assert.equal(ops.has(OP_1), true);
+  data.delete(storageKey);
+});
+
+test('taquilla: si no es pot esborrar una operació confirmada, no falla i no bloqueja la sessió', async () => {
+  const ops = new UnconfirmedOperations();
+  await ops.add(topup);
+  broken.write = true;
+  try {
+    await ops.remove(OP_1);
+  } finally {
+    broken.write = false;
+  }
+  assert.equal(ops.has(OP_1), false);
+  await ops.remove(OP_1);
 });
 
 test('una venda pendent no es dona per rebutjada si el proveïdor respon 503 en JSON', async () => {
