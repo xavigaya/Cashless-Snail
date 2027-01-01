@@ -1,0 +1,22 @@
+# Design
+
+## Context
+
+El servidor ja és idempotent per identificador i dona el mateix hash a la venda amb connexió i sense. El problema és només al client, que considera incerta únicament l’absència de resposta (`statusCode === 0`).
+
+## Goals / Non-Goals
+
+**Goals:** cap cobrament duplicat després d’un resultat incert; continuïtat de la barra si el servei no respon.
+
+**Non-Goals:** taquilla sense connexió, canvis a l’API o al límit.
+
+## Decisions
+
+- **Tres classes de resultat al client:** confirmat (2xx), rebutjat (4xx) i incert (sense resposta o 5xx). Només els dos primers alliberen l’identificador. Alternativa descartada: consultar l’estat abans de cada reintent, perquè afegeix una crida que també pot fallar.
+- **Només 502, 503 i 504 passen a sense connexió.** Un 500 pot ser un error del programa i es podria repetir en totes les vendes: es mostra com a incert.
+- **A la taquilla, la clau de l’operació inclou la polsera.** Avui l’identificador s’esborra en llegir qualsevol polsera.
+
+## Risks / Trade-offs
+
+- [Dues recàrregues iguals i volgudes a la mateixa polsera després d’un error] → el resultat repetit s’ha d’indicar a la pantalla (`replayed`), i es pot descartar l’operació incerta.
+- [Més vendes sense connexió durant una incidència] → el límit per polsera no canvia.
