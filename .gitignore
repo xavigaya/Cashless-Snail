@@ -14,6 +14,12 @@ apps/tpv/android/
 apps/tpv/ios/
 apps/tpv/web-build/
 
+# Còpies de la base de dades: el repositori és públic
+*.copia
+*.dump
+*.backup
+*.pgdump
+
 # Supabase
 supabase/functions/api/api.js
 supabase/.temp/

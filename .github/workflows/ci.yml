@@ -39,6 +39,8 @@ jobs:
       - run: pnpm --filter @cashless/tpv test
       - name: Condicions de desplegament
         run: node --test .github/scripts/desplegament.test.mjs
+      - name: Còpia i restauració de la base de dades
+        run: COPIA_PG_BIN="$(pg_config --bindir)" node --test scripts/copia/copia.test.mjs
       - name: Proves amb el servidor local (Node)
         run: pnpm test
         env:
