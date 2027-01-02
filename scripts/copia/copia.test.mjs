@@ -1,0 +1,162 @@
+// Còpia i restauració amb bases de dades reals i temporals. Cal PostgreSQL (initdb, pg_dump…): vegeu carpetaEines.
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { after, before, test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { compara, comprova, copia, desxifra, empremta, llegeixCadena, restaura, rebutjaRepositori, sql, servidorTemporal, xifra } from './copia.mjs';
+
+const ARREL = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
+const CLAU = 'una clau de proves prou llarga';
+const id = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+let servidor;
+let origen;
+let bona;
+
+before(async () => {
+  servidor = await servidorTemporal();
+  // Els mateixos rols públics que Supabase, amb els permisos per defecte oberts.
+  await sql(servidor.connexio, `CREATE ROLE anon; CREATE ROLE authenticated;`);
+  origen = await servidor.crea('origen');
+  const migracions = join(ARREL, 'apps/api/migrations');
+  for (const f of readdirSync(migracions).filter((x) => x.endsWith('.sql')).sort()) await sql(origen, readFileSync(join(migracions, f), 'utf8'));
+  await sql(origen, `
+    INSERT INTO organizations (id, name, tax_regime) VALUES ('${id(1)}', 'Comissió de Festes «L’Olla» 🎉', 'association');
+    INSERT INTO events (id, organization_id, name, slug, starts_at, ends_at) VALUES ('${id(2)}', '${id(1)}', 'Prova', 'prova', now(), now() + interval '1 day');
+    INSERT INTO wristbands (id, code) VALUES ('${id(3)}', 'AAAAABBBBB');
+    INSERT INTO wallets (id, wristband_id, organization_id, paid_cents) VALUES ('${id(4)}', '${id(3)}', '${id(1)}', 800);
+    INSERT INTO movements (id, event_id, organization_id, wallet_id, wristband_id, type, payment_method, amount_cents, paid_delta_cents, request_hash) VALUES
+      ('${id(5)}', '${id(2)}', '${id(1)}', '${id(4)}', '${id(3)}', 'topup', 'cash', 1000, 1000, 'a'),
+      ('${id(6)}', '${id(2)}', '${id(1)}', '${id(4)}', '${id(3)}', 'sale', 'wallet', 200, -200, 'b');
+    INSERT INTO audit_log (actor_type, action) VALUES ('system', 'prova');`);
+  bona = await copia(origen, CLAU);
+});
+after(() => servidor?.atura());
+
+test('una còpia es restaura igual que l’original, i no conté res llegible', async () => {
+  assert.equal(bona.includes(Buffer.from('Comissió')), false);
+  const resultat = await comprova(bona, CLAU);
+  assert.deepEqual(resultat.diferencies, []);
+  assert.equal(resultat.correcta, true);
+  assert.equal(resultat.moviments, 2);
+  assert.equal(resultat.saldosQueNoQuadren, 0);
+});
+
+test('detecta una fila canviada, una taula buida i una taula que falta', async () => {
+  const original = await empremta(origen);
+  const copiaDe = () => structuredClone(original);
+  assert.deepEqual(compara(original, copiaDe()), []);
+  const canviada = copiaDe();
+  canviada.taules.movements.resum = 'x';
+  assert.match(compara(original, canviada).join(), /movements/);
+  const buida = copiaDe();
+  buida.taules.wallets.files = 0;
+  assert.match(compara(original, buida).join(), /wallets/);
+  const falta = copiaDe();
+  delete falta.taules.events;
+  assert.match(compara(original, falta).join(), /events/);
+  const oberta = copiaDe();
+  oberta.taules.admin_users.protegida = false;
+  assert.match(compara(original, oberta).join(), /admin_users/);
+  const sense = copiaDe();
+  sense.disparadors = [];
+  assert.notDeepEqual(compara(original, sense), []);
+});
+
+test('l’empremta canvia amb una sola dada diferent', async () => {
+  const abans = await empremta(origen);
+  await sql(origen, `UPDATE wristbands SET code = 'AAAAABBBBC'`);
+  const despres = await empremta(origen);
+  await sql(origen, `UPDATE wristbands SET code = 'AAAAABBBBB'`);
+  assert.deepEqual(Object.keys(abans.taules).filter((t) => abans.taules[t].resum !== despres.taules[t].resum), ['wristbands']);
+});
+
+test('avisa si un saldo no és la suma dels seus moviments', async () => {
+  const dolenta = await servidor.crea('dolenta', 'origen');
+  await sql(dolenta, `UPDATE wallets SET paid_cents = 900`);
+  const resultat = await comprova(await copia(dolenta, CLAU), CLAU);
+  assert.equal(resultat.saldosQueNoQuadren, 1);
+  assert.equal(resultat.correcta, false);
+});
+
+test('una venda feta durant la còpia no hi entra a mitges', async () => {
+  const viva = await servidor.crea('viva', 'origen');
+  const fitxer = await copia(viva, CLAU, {
+    abansDeBolcar: () =>
+      sql(viva, `INSERT INTO movements (id, event_id, organization_id, type, payment_method, amount_cents, request_hash) VALUES ('${id(7)}', '${id(2)}', '${id(1)}', 'sale', 'wallet', 200, 'c')`),
+  });
+  assert.equal((await empremta(viva)).taules.movements.files, 3);
+  const resultat = await comprova(fitxer, CLAU);
+  assert.equal(resultat.moviments, 2);
+  assert.equal(resultat.correcta, true);
+});
+
+test('amb una altra clau o el fitxer alterat no s’obre', () => {
+  const dades = Buffer.from('dades');
+  const xifrat = xifra(dades, CLAU);
+  assert.deepEqual(desxifra(xifrat, CLAU), dades);
+  assert.throws(() => desxifra(xifrat, 'una altra clau ben llarga'), /clau no és correcta o el fitxer està malmès/);
+  for (const posicio of [0, 10, 30, 40, xifrat.length - 1]) {
+    const alterat = Buffer.from(xifrat);
+    alterat[posicio] ^= 1;
+    assert.throws(() => desxifra(alterat, CLAU), Error, String(posicio));
+  }
+  assert.throws(() => desxifra(xifrat.subarray(0, 20), CLAU), /no és una còpia/);
+  assert.notDeepEqual(xifra(dades, CLAU), xifrat);
+});
+
+test('restaura en una base de dades nova, i hi manté les proteccions', async () => {
+  const nova = await servidor.crea('nova');
+  // Com a Supabase: els objectes nous neixen oberts als rols públics.
+  await sql(nova, `GRANT USAGE ON SCHEMA public TO anon, authenticated; ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON TABLES TO anon, authenticated; ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON FUNCTIONS TO anon, authenticated;`);
+  const resultat = await restaura(bona, CLAU, nova);
+  assert.equal(resultat.correcta, true);
+  assert.equal(await sql(nova, `SELECT count(*) FROM pg_tables WHERE schemaname = 'public' AND NOT rowsecurity`), '0');
+  assert.equal(await sql(nova, `SELECT count(*) FROM information_schema.role_table_grants WHERE grantee IN ('anon', 'authenticated', 'PUBLIC') AND table_schema = 'public'`), '0');
+  assert.equal(await sql(nova, `SELECT has_function_privilege('anon', 'public.movements_immutable()', 'EXECUTE')`), 'f');
+  await assert.rejects(sql(nova, `DELETE FROM movements`), /immutables/);
+  // Les seqüències continuen on eren: un registre nou no xoca amb els antics.
+  await sql(nova, `INSERT INTO audit_log (actor_type, action) VALUES ('system', 'nova')`);
+});
+
+test('no restaura mai sobre una base de dades que ja té taules', async () => {
+  const abans = await empremta(origen);
+  await assert.rejects(restaura(bona, CLAU, origen), /ja té taules/);
+  assert.deepEqual(await empremta(origen), abans);
+});
+
+test('una restauració que falla no deixa res a mitges', async () => {
+  const nova = await servidor.crea('fallida');
+  await sql(nova, `CREATE FUNCTION public.movements_immutable() RETURNS trigger LANGUAGE plpgsql AS 'BEGIN RETURN NULL; END'`);
+  await assert.rejects(restaura(bona, CLAU, nova));
+  assert.equal(await sql(nova, `SELECT count(*) FROM pg_tables WHERE schemaname = 'public'`), '0');
+});
+
+test('llegeix la cadena de Supabase sense quedar-se la contrasenya', () => {
+  const esperat = { host: 'aws-1-eu-central-1.pooler.supabase.com', port: '5432', usuari: 'postgres.abc', base: 'postgres' };
+  for (const c of ['[YOUR-PASSWORD]', 'p@ss:w/rd', 'simple']) {
+    assert.deepEqual(llegeixCadena(` postgresql://postgres.abc:${c}@aws-1-eu-central-1.pooler.supabase.com:5432/postgres `), esperat);
+  }
+  assert.throws(() => llegeixCadena('postgresql://postgres.abc:x@aws-1-eu-central-1.pooler.supabase.com:6543/postgres'), /Session pooler/);
+  assert.throws(() => llegeixCadena('https://supabase.com'), /cadena/);
+});
+
+test('no desa còpies dins de cap repositori', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'copia-'));
+  try {
+    assert.doesNotThrow(() => rebutjaRepositori(join(dir, 'encara-no-existeix')));
+    mkdirSync(join(dir, '.git'));
+    assert.throws(() => rebutjaRepositori(join(dir, 'a', 'b')), /repositori/);
+    assert.throws(() => rebutjaRepositori(ARREL), /repositori/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('el repositori no conté cap còpia', () => {
+  const fitxers = execFileSync('git', ['ls-files'], { cwd: ARREL, encoding: 'utf8' }).split('\n');
+  assert.ok(fitxers.length > 50);
+  assert.deepEqual(fitxers.filter((f) => /\.(copia|dump|backup|bak|pgdump|sql\.gz)$/i.test(f)), []);
+});

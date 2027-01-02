@@ -13,10 +13,16 @@ Separat de `desplegament-despres-de-proves` perquè toca dades personals i econ�
 - **Restaurar sempre en una base de dades nova**, mai sobre la de producció.
 - **Comprovar el resultat amb el llibre de moviments**: cada saldo ha de ser la suma dels seus moviments.
 
+- **Cada còpia es comprova en crear-la**, i no només a l’assaig: una còpia que no s’ha restaurat mai no és garantia.
+- **Es compara el contingut de cada taula**, a més dels recomptes i els saldos. Bolcat i resum surten del mateix instant (`pg_export_snapshot`), encara que s’estigui venent.
+- **Xifratge amb el mòdul de Node** (scrypt i AES-256-GCM): no cal instal·lar res més, i detecta qualsevol alteració.
+- **La comprovació es fa a l’ordinador**, amb un PostgreSQL portàtil: les dades no van a cap altre servei.
+- **Custòdia** (aprovada el 2027-01-02): ordinador i USB; dues persones; les diàries fins a tancar comptes i la final segons la gestoria.
+
 ## Risks / Trade-offs
 
 - [Les còpies contenen dades personals i econòmiques] → es desen fora del repositori, que és públic.
 
-## Open Questions
-
-- On es desen les còpies, qui hi té accés i quant de temps es conserven.
+- [Sense la clau, una còpia no es pot recuperar] → la tenen dues persones, i es demana dues vegades en crear-la.
+- [Durant la comprovació, les dades són uns segons sense xifrar al disc de l’ordinador] → el servidor temporal només escolta en aquest ordinador, té una contrasenya d’un sol ús i s’esborra en acabar.
+- [Els binaris de PostgreSQL per a Windows no porten signatura digital] → es baixen per HTTPS de la web de distribució oficial.

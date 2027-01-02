@@ -7,6 +7,7 @@ El pla gratuït de Supabase no fa còpies automàtiques. `docs/supabase.md` expl
 ## What Changes
 
 - Documentar el procediment de còpia i de restauració.
+- Afegir una ordre que fa la còpia xifrada i la comprova restaurant-la.
 - Assajar la restauració en una base de dades buida i comprovar-ne els saldos.
 
 ## Capabilities
@@ -21,4 +22,4 @@ Cap.
 
 ## Impact
 
-`docs/supabase.md`. Cal un ordinador amb Docker o amb les eines de PostgreSQL. Ha d’estar fet abans del pilot.
+`scripts/copia/`, `docs/supabase.md`, `.gitignore` i la CI. Cal un ordinador amb PostgreSQL 17 (portàtil a Windows). Ha d’estar fet abans del pilot.

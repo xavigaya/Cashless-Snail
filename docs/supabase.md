@@ -17,7 +17,7 @@ El codi de l’API és el mateix que el de la versió local: es pot fer servir u
 Abans de fer-hi un esdeveniment real, tingues en compte:
 
 - **Pausa per inactivitat.** Supabase posa en pausa el projecte si passa una setmana sense activitat. El workflow «Manté Supabase actiu» consulta la base de dades cada dia (amb diversos reintents) per evitar-ho, i es torna a activar a si mateix perquè GitHub no el desactivi si el repositori passa 60 dies sense canvis. Si falla, GitHub envia un correu al propietari. Si tot i així es posa en pausa, les dades no es perden: al panell de Supabase, obre el projecte i prem **Resume project**.
-- **Sense còpies de seguretat automàtiques.** Fes-ne una abans i després de cada esdeveniment (vegeu [Còpies de seguretat](#còpies-de-seguretat)).
+- **Sense còpies de seguretat automàtiques.** Cal fer-les a mà (vegeu [Còpies de seguretat](#còpies-de-seguretat)).
 - **500 MB de base de dades i 2 projectes actius.** És molt més del que necessita aquest sistema.
 - **GitHub desactiva les tasques programades** d’un repositori que fa 60 dies que no té canvis, i avisa per correu. Si passa, torna-la a activar a la pestanya **Actions**.
 
@@ -116,15 +116,67 @@ Els mòbils necessiten connexió a internet durant l’esdeveniment, per dades m
 
 ## Còpies de seguretat
 
-El pla gratuït no en fa. Fes-ne una abans i després de cada esdeveniment, des de qualsevol ordinador amb Docker:
+El pla gratuït no en fa. L’ordre `scripts/copia/copia.mjs` en fa una de xifrada, la restaura en una base de dades temporal del teu ordinador i comprova que sigui idèntica a l’original. Si no diu **CORRECTE**, la còpia no val.
 
-```bash
-docker run --rm -v "$PWD:/copia" postgres:17 \
-  pg_dump "<cadena Session pooler amb la contrasenya>" \
-  --no-owner --no-privileges --format=custom --file=/copia/cashless-$(date +%F).dump
+### Quan cal fer-ne
+
+- Abans d’obrir, el mateix dia de l’esdeveniment.
+- En tancar cada jornada.
+- Abans d’aprovar un desplegament que canviï la base de dades (un fitxer nou a `apps/api/migrations`).
+
+### Preparació (una sola vegada)
+
+Cal Node 22 o posterior, aquest repositori i PostgreSQL 17, la mateixa versió que Supabase o una de posterior. A Windows no cal instal·lar-lo:
+
+1. Baixa el ZIP «Binaries» de PostgreSQL 17 de https://www.enterprisedb.com/download-postgresql-binaries.
+2. Extreu-ne el contingut de la carpeta `pgsql` a `%LOCALAPPDATA%\cashless-eines\postgresql-17`.
+
+Amb un altre sistema o una altra carpeta, posa la ruta de la carpeta `bin` de PostgreSQL a la variable `COPIA_PG_BIN`.
+
+### Fer una còpia
+
+En una finestra de PowerShell, dins de la carpeta del repositori i amb l’USB connectat (aquí, la unitat `E:`):
+
+```powershell
+node scripts/copia/copia.mjs fes --segona E:\
 ```
 
-Desa el fitxer en un lloc segur, perquè conté dades personals i econòmiques.
+- **La primera vegada demana la cadena de connexió.** A Supabase, **Connect → Session pooler**: enganxa-la tal com surt, amb `[YOUR-PASSWORD]`. Es desa sense la contrasenya.
+- **Cada vegada demana la contrasenya de la base de dades i la clau de xifratge.** No es veuen ni es desen enlloc.
+- **Sense la clau, la còpia no es pot recuperar.** Guarda-la en un gestor de contrasenyes, i que la tingui també l’altra persona responsable. No la desis al mateix USB.
+
+La còpia queda a la carpeta `Cashless-copies` del teu usuari, i la segona, a l’USB. L’ordre no deixa desar-la dins d’un repositori, perquè aquest és públic.
+
+### Comprovar una còpia antiga
+
+```powershell
+node scripts/copia/copia.mjs comprova E:\cashless-2027-08-14-093000.copia
+```
+
+### Recuperar les dades
+
+Es restaura sempre en un projecte **nou**, mai sobre el de producció:
+
+1. Crea un projecte nou a Supabase ([pas 1](#1-crea-el-projecte-a-supabase)). El pla gratuït en permet dos d’actius.
+2. Restaura-hi la còpia. L’ordre demana la cadena i la contrasenya del projecte **nou**, i rebutja una base de dades que ja tingui taules:
+
+   ```powershell
+   node scripts/copia/copia.mjs restaura E:\cashless-2027-08-14-093000.copia
+   ```
+
+3. Espera que digui **CORRECTE**.
+4. A GitHub, canvia `SUPABASE_PROJECT_REF`, `SUPABASE_DB_URL` i, si cal, `SUPABASE_ACCESS_TOKEN` pels del projecte nou ([pas 3](#3-configura-el-repositori-de-github)), i torna a executar els dos desplegaments.
+5. Torna a vincular cada mòbil amb el QR del backoffice: l’adreça de l’API ha canviat. Abans, els mòbils amb vendes pendents les han d’haver enviat; si l’API antiga ja no respon, **no els desvinculis** i apunta’n les vendes.
+
+Les operacions fetes després de la còpia no hi són: cal refer-les a partir dels tancaments de caixa.
+
+### Qui hi té accés i quant es conserven
+
+Les còpies contenen correus dels administradors, contrasenyes i PIN xifrats i tots els moviments.
+
+- Hi tenen accés dues persones: la responsable del sistema i una altra de l’organització.
+- Les diàries es conserven fins que es tanquen els comptes de l’esdeveniment. Després s’esborren de l’ordinador i de l’USB.
+- La final es conserva el temps que indiqui la gestoria.
 
 ## Seguretat
 
