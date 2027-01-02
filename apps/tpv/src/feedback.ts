@@ -9,6 +9,8 @@ export const METHOD_LABELS = { cash: 'efectiu', card: 'targeta' } as const;
 /** Els avisos i els errors s'han de llegir: només es tanca sol un resultat correcte sense avís. */
 export const closesAlone = (result: ResultState): boolean => result.ok && !result.warn;
 
+export const VOID_UNCERTAIN_TEXT = 'Sense confirmar: no sabem si s’ha anul·lat. Torna-ho a provar: els diners no es retornaran dues vegades.';
+
 /** Resultat d'una anul·lació que ha fallat. `done`: el servidor ja la tenia registrada. */
 export function voidFailure(
   error: unknown,
@@ -19,7 +21,7 @@ export function voidFailure(
     return { done: { ok: true, title: 'Venda anul·lada', detail: `Ja constava anul·lada: els ${formatEuros(sale.amountCents)} s’han retornat una sola vegada.` }, uncertain: false };
   }
   if (isStillUncertain(error, wasUncertain)) {
-    return { done: null, uncertain: true, message: 'Sense confirmar: no sabem si s’ha anul·lat. Torna-ho a provar: els diners no es retornaran dues vegades.' };
+    return { done: null, uncertain: true, message: VOID_UNCERTAIN_TEXT };
   }
   return { done: null, uncertain: false, message: error instanceof Error ? error.message : 'No s’ha pogut anul·lar' };
 }

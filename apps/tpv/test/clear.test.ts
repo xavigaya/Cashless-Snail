@@ -31,7 +31,7 @@ function watch(...steps: Step[]) {
 
 beforeEach(() => {
   mock.timers.enable({ apis: ['setTimeout'] });
-  Object.assign(nfc, { steps: [], requests: 0, cancelMs: 0, closing: 0, overlapped: false, alertFails: false });
+  Object.assign(nfc, { steps: [], requests: 0, cancelMs: 0, closing: 0, overlapped: false, alertFails: false, tagMs: 0 });
   Platform.OS = 'android';
 });
 afterEach(async () => {
@@ -95,6 +95,17 @@ test('una lectura nova espera que s’hagi tancat l’anterior', async () => {
   await advance(5_000);
   assert.equal(nfc.overlapped, false);
   assert.deepEqual(seen, { uids: ['04A23B11'], problems: [], slow: 0 });
+});
+
+test('una lectura antiga que acaba tard no cancel·la la nova', async () => {
+  nfc.tagMs = 500;
+  watch({ id: '04A23B11' });
+  await advance(100);
+  stop!();
+  const seen = watch();
+  await advance(2_000);
+  assert.equal(nfc.requests, 2);
+  assert.deepEqual(seen, { uids: [], problems: [], slow: 0 });
 });
 
 test('treure una unitat no toca la resta de la cistella', () => {

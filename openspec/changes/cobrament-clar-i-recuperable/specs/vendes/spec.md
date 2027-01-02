@@ -25,6 +25,7 @@ Si no se sap si una anul·lació s’ha registrat, el terminal SHALL indicar-ho 
 #### Scenario: Resposta perduda
 - **WHEN** el servidor registra l’anul·lació però la resposta no arriba
 - **THEN** el terminal mostra que l’anul·lació està sense confirmar i no diu que no s’hagi fet
+- **AND** ho continua indicant a la llista d’operacions fins que se’n confirmi el resultat
 
 #### Scenario: Repetició
 - **GIVEN** una anul·lació sense confirmar que el servidor havia registrat

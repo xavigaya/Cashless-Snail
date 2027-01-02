@@ -44,18 +44,23 @@ const PAUSE_MS = 600;
 
 /** Cancel·lacions demanades: una lectura que acaba després d'una cancel·lació no ha fallat. */
 let cancellations = 0;
-/** La llibreria triga a deixar l'antena: una lectura nova que comencés abans podria quedar sorda. */
-let closing: Promise<void> = Promise.resolve();
+/**
+ * Final de l'última lectura, amb l'antena alliberada. El lector és únic: si una lectura nova comencés abans,
+ * l'anterior la podria cancel·lar o deixar sorda.
+ */
+let idle: Promise<void> = Promise.resolve();
 
-function release(): Promise<unknown> {
-  const request = NfcManager.cancelTechnologyRequest().catch(() => undefined);
-  closing = Promise.all([closing, request]).then(() => undefined);
-  return request;
+const release = (): Promise<unknown> => NfcManager.cancelTechnologyRequest().catch(() => undefined);
+
+function readWristbandUid(): Promise<Reading> {
+  const reading = readAfter(idle);
+  idle = reading.then(() => undefined);
+  return reading;
 }
 
-async function readWristbandUid(): Promise<Reading> {
+async function readAfter(previous: Promise<void>): Promise<Reading> {
   const before = cancellations;
-  await closing;
+  await previous;
   if (cancellations !== before) return { problem: 'cancelled' };
   try {
     await NfcManager.requestTechnology([NfcTech.NfcA, NfcTech.IsoDep, NfcTech.MifareIOS], {
@@ -75,7 +80,7 @@ async function readWristbandUid(): Promise<Reading> {
 
 function cancelNfcRead(): void {
   cancellations++;
-  void release();
+  idle = Promise.all([idle, release()]).then(() => undefined);
 }
 
 /** Espera una polsera fins que en llegeix una o s'atura. Retorna la funció per aturar-ho. */

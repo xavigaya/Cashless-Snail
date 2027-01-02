@@ -11,7 +11,7 @@ import { ApiRequestError, newOperationId, type TpvApi } from '../api';
 import { BigButton, ErrorText, Header, ResultOverlay, Screen, styles as ui, WaitOverlay, type ResultState } from '../components';
 import { SaleAttempts } from '../attempts';
 import { cartLines, removeOne, type Cart } from '../cart';
-import { errorResult, sameReadingResult, uncertainResult, voidFailure } from '../feedback';
+import { errorResult, sameReadingResult, uncertainResult, VOID_UNCERTAIN_TEXT, voidFailure } from '../feedback';
 import { loadCatalog, offlineQueue, saveCatalog, type QueueState } from '../offline';
 import { colors, sizes } from '../theme';
 import { WristbandReader } from '../WristbandReader';
@@ -365,7 +365,7 @@ function VoidsModal({
     if (!busy) onClose();
   };
   const choose = (m: Movement | null) => {
-    setError(null);
+    setError(m && uncertain.has(m.id) ? VOID_UNCERTAIN_TEXT : null);
     setConfirming(m);
   };
 
@@ -410,14 +410,14 @@ function VoidsModal({
                 <View style={{ flex: 1 }}>
                   <Text style={ui.text}>
                     {MOVEMENT_TYPE_LABELS[item.type]} · {formatEuros(item.amountCents)}
-                    {item.voidedByMovementId ? ' · anul·lada' : ''}
+                    {item.voidedByMovementId ? ' · anul·lada' : uncertain.has(item.id) ? ' · anul·lació sense confirmar' : ''}
                   </Text>
                   <Text style={ui.muted} numberOfLines={1}>
                     {new Date(item.createdAt).toLocaleTimeString('ca-ES', { hour: '2-digit', minute: '2-digit' })} ·{' '}
                     {item.lines.map((l) => `${l.quantity}× ${l.name}`).join(', ')}
                   </Text>
                 </View>
-                {canVoid && <BigButton label="Anul·la" tone="danger" onPress={() => choose(item)} style={{ minWidth: 110 }} />}
+                {canVoid && <BigButton label={uncertain.has(item.id) ? 'Repeteix' : 'Anul·la'} tone="danger" onPress={() => choose(item)} style={{ minWidth: 110 }} />}
               </View>
             );
           }}
