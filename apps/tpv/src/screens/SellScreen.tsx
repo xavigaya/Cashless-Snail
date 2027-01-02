@@ -341,6 +341,8 @@ function VoidsModal({
       .then((list) => {
         settleVoids(list, uncertain);
         setItems(list);
+        // Si la que s'estava confirmant ja consta anul·lada, es torna a la llista, que ho mostra.
+        setConfirming((c) => (list.some((m) => m.id === c?.id && m.voidedByMovementId) ? null : c));
       })
       .catch((e: Error) => setListError(e.message));
   }, [api, uncertain]);
