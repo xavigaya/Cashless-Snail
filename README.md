@@ -36,7 +36,7 @@ Hi ha tres maneres de fer-lo funcionar, amb el mateix codi:
 | Opció | Base de dades i API | Backoffice | Cost | Guia |
 | --- | --- | --- | --- | --- |
 | **Local** | Un ordinador a l’esdeveniment | El mateix ordinador | 0 € | [docs/com-provar.md](docs/com-provar.md) |
-| **Supabase** | Supabase (Edge Function + PostgreSQL), Frankfurt | GitHub Pages | 0 € (pla gratuït, amb limitacions) | [docs/supabase.md](docs/supabase.md) |
+| **Supabase** | Supabase (Edge Function + PostgreSQL), UE (Irlanda) | GitHub Pages | 0 € (pla gratuït, amb limitacions) | [docs/supabase.md](docs/supabase.md) |
 | **Render** | Render (servei web + PostgreSQL), Frankfurt | El mateix servei | ~13 $/mes | [docs/desplegament.md](docs/desplegament.md) |
 
 ## Requisits

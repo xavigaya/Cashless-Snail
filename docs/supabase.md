@@ -4,7 +4,7 @@ Amb aquesta configuració no cal cap ordinador ni servidor propi, i no té cap c
 
 | Peça | On s’executa |
 | --- | --- |
-| Base de dades | PostgreSQL de [Supabase](https://supabase.com), a Frankfurt (UE) |
+| Base de dades | PostgreSQL de [Supabase](https://supabase.com), a la regió de la UE del projecte (l’actual és a Irlanda, `eu-west-1`) |
 | API (servidor) | Una Edge Function de Supabase anomenada `api` |
 | Backoffice | [GitHub Pages](https://pages.github.com), a `https://<usuari>.github.io/Cashless-Snail/` |
 | App TPV | La mateixa APK de sempre: només canvia l’adreça del QR de vinculació |
@@ -29,7 +29,7 @@ El pla Pro de Supabase (uns 25 $/mes) treu la pausa i inclou còpies de segureta
 2. **New project**:
    - Nom: `cashless-snail`, o el que vulguis.
    - Contrasenya de la base de dades: genera’n una de llarga i **desa-la**, perquè la necessitaràs al pas 2.
-   - Regió: **Central EU (Frankfurt)**.
+   - Regió: una de la Unió Europea, com **West EU (Ireland)** o **Central EU (Frankfurt)**.
 3. Quan el projecte estigui a punt, copia’n l’identificador (*Project ref*). És la part de l’adreça del panell que va després de `/project/`, una cadena de 20 lletres, per exemple `abcdefghijklmnopqrst`.
 
 ## 2. Recull les dades que necessita GitHub
@@ -37,7 +37,7 @@ El pla Pro de Supabase (uns 25 $/mes) treu la pausa i inclou còpies de segureta
 **Cadena de connexió.** Al projecte, prem **Connect**, a dalt de tot, i copia la de **Session pooler**. Té aquest format:
 
 ```
-postgresql://postgres.<project-ref>:[YOUR-PASSWORD]@aws-<n>-eu-central-1.pooler.supabase.com:5432/postgres
+postgresql://postgres.<project-ref>:[YOUR-PASSWORD]@aws-<n>-<regió>.pooler.supabase.com:5432/postgres
 ```
 
 Substitueix `[YOUR-PASSWORD]` per la contrasenya del pas 1. Ha de ser la de **Session pooler** i no la *Direct connection*, perquè GitHub Actions només es pot connectar per IPv4.
@@ -185,7 +185,7 @@ Les còpies contenen correus dels administradors, contrasenyes i PIN xifrats i t
 - **Autenticació pròpia.** L’Edge Function no fa servir l’autenticació de Supabase (`verify_jwt = false`): els administradors, els terminals i els operadors s’autentiquen amb el sistema de l’API, igual que a la versió local.
 - **Límit d’intents.** Per adreça i minut: 10 inicis de sessió al backoffice, 60 entrades amb PIN i 30 vinculacions de terminal. A Supabase el comptador és per instància de la funció; per això els bloquejos importants es guarden a la base de dades i són exactes: un compte del backoffice es bloqueja 15 minuts després de 10 contrasenyes errònies, i un operador després de 5 PIN erronis.
 - **Mida de les peticions.** L’API rebutja els cossos de més de 100 KB i només llegeix els que són `application/json`.
-- **Tot va per HTTPS**, i les dades es guarden a la UE (Frankfurt).
+- **Tot va per HTTPS**, i les dades es guarden a la UE (el projecte actual, a Irlanda).
 
 ## Si alguna cosa no funciona
 
