@@ -100,7 +100,7 @@ Quan les proves han passat, GitHub t’avisa. A la pestanya **Actions**, obre l�
 - **Per congelar els desplegaments** durant un esdeveniment, no n’aprovis cap. Producció no canvia. L’opció d’administrador de saltar-se l’espera (*Start all waiting jobs*) també desplega: no la facis servir.
 - **Si n’hi ha diversos de pendents**, aprova només el més nou. Els antics s’aturen sols si els aproves.
 - **Si una aprovació caduca** (al cap de 30 dies), torna a iniciar el workflow amb *Run workflow* des de `main`.
-- **Si un desplegament falla**, repeteix-lo amb **Re-run all jobs** i torna a aprovar-lo. *Re-run failed jobs* no serveix per a l’API: no reaprofita l’aprovació.
+- **Si un desplegament falla**, repeteix-lo amb **Re-run all jobs** i torna a aprovar-lo. Amb *Re-run failed jobs*, l’API no es desplega (la tasca surt com a *skipped*), perquè l’aprovació anterior no es reaprofita.
 - **Per tornar a una versió anterior**, desfés el canvi a `main` i aprova’n el desplegament. Repetir una execució antiga no funciona, i les migracions ja aplicades no es desfan.
 
 Obre `https://<usuari>.github.io/Cashless-Snail/` (per exemple, https://xavigaya.github.io/Cashless-Snail/) i entra amb el correu i la contrasenya de `BOOTSTRAP_ADMIN_EMAIL` i `BOOTSTRAP_ADMIN_PASSWORD`.

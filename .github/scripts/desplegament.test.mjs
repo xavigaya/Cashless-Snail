@@ -6,7 +6,7 @@ import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
-import { comprovaAprovacio, comprovaBranca, comprovaEntorn, esVigent } from './desplegament.mjs';
+import { comprovaBranca, comprovaEntorn, esVigent } from './desplegament.mjs';
 
 const resposta = (status, body) => async () => new Response(JSON.stringify(body), { status });
 const consulta = (fetchFals) => comprovaEntorn({ entorn: 'supabase', repositori: 'a/b', token: 't', fetch: fetchFals });
@@ -35,12 +35,6 @@ test('si no es pot consultar l’entorn, el desplegament s’atura', async () =>
 test('només es desplega des de main', () => {
   comprovaBranca('refs/heads/main');
   for (const ref of ['refs/heads/prova', 'refs/tags/main', undefined]) assert.throws(() => comprovaBranca(ref), /main/);
-});
-
-test('una aprovació només val per a l’intent en què s’ha donat', () => {
-  comprovaAprovacio('2', '2');
-  for (const aprovat of ['1', '', undefined]) assert.throws(() => comprovaAprovacio(aprovat, '2'), /Re-run all jobs/);
-  assert.throws(() => comprovaAprovacio('', ''));
 });
 
 /** Crea un origen amb un commit, i un clon superficial d'aquell commit, com fa actions/checkout. */
@@ -153,8 +147,16 @@ test('supabase.yml: repetir només el desplegament no reaprofita l’aprovació'
   const mapa = tasques('supabase.yml');
   assert.match(mapa.get('aprovacio'), /^ {4}outputs:\n {6}intent: \$\{\{ steps\.aprovat\.outputs\.intent \}\}$/m);
   assert.match(mapa.get('aprovacio'), /- id: aprovat\n {8}run: echo "intent=\$GITHUB_RUN_ATTEMPT" >> "\$GITHUB_OUTPUT"/);
-  const passos = mapa.get('desplega').split(/^ {6}- /m);
-  assert.match(passos[2], /desplegament\.mjs aprovat "\$\{\{ needs\.aprovacio\.outputs\.intent \}\}"/);
+  // A la condició de la tasca i no en un pas: així no arriba a entrar a la cua, d'on trauria la vigent.
+  assert.match(mapa.get('desplega'), /^ {4}if: needs\.aprovacio\.outputs\.intent == github\.run_attempt$/m);
+});
+
+test('només la tasca que publica el backoffice té permís per publicar', () => {
+  const [capcalera] = workflow('backoffice-pages.yml').split(/^jobs:\n/m);
+  assert.match(capcalera, /^permissions:\n {2}contents: read\n {2}actions: read\n\n/m);
+  for (const [nom, bloc] of tasques('backoffice-pages.yml')) {
+    assert.equal(/: write$/m.test(bloc), nom === 'deploy', nom);
+  }
 });
 
 test('cap execució no en cancel·la una altra', () => {

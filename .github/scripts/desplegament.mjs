@@ -1,16 +1,8 @@
 // Comprovacions que han de passar abans de desplegar (openspec: desplegament).
 //   node .github/scripts/desplegament.mjs entorn <nom>        som a main i l'entorn demana aprovació
-//   node .github/scripts/desplegament.mjs aprovat <intent>    l'aprovació és d'aquest intent i no d'un d'anterior
 //   node .github/scripts/desplegament.mjs vigent <rutes...>   a main no hi ha cap versió més nova d'aquests fitxers
 import { execFileSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
-
-/** «Re-run failed jobs» conserva l'aprovació d'un intent anterior: cada intent necessita la seva. */
-export function comprovaAprovacio(intentAprovat, intentActual) {
-  if (!intentActual || intentAprovat !== intentActual) {
-    throw new Error('Aquest intent no està aprovat. Fes servir «Re-run all jobs» i torna a aprovar-lo.');
-  }
-}
 
 export function comprovaBranca(ref) {
   if (ref !== 'refs/heads/main') throw new Error(`Només es pot desplegar des de main, no des de ${ref}.`);
@@ -43,14 +35,11 @@ async function main([ordre, ...args]) {
     comprovaBranca(process.env.GITHUB_REF);
     await comprovaEntorn({ entorn: args[0], repositori: process.env.GITHUB_REPOSITORY, token: process.env.GITHUB_TOKEN });
     console.log(`L'entorn «${args[0]}» demana aprovació.`);
-  } else if (ordre === 'aprovat' && args.length === 1) {
-    comprovaAprovacio(args[0], process.env.GITHUB_RUN_ATTEMPT);
-    console.log('Aprovat en aquest intent.');
   } else if (ordre === 'vigent' && args.length > 0) {
     if (!esVigent(args)) throw new Error('A main hi ha una versió més nova. Aprova el desplegament més recent en lloc d’aquest.');
     console.log('És la versió vigent de main.');
   } else {
-    throw new Error('Ús: desplegament.mjs entorn <nom> | aprovat <intent> | vigent <rutes...>');
+    throw new Error('Ús: desplegament.mjs entorn <nom> | vigent <rutes...>');
   }
 }
 

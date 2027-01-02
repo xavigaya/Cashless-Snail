@@ -62,6 +62,8 @@ jobs:
 
   desplega:
     needs: aprovacio
+    # «Re-run failed jobs» no repeteix l'aprovació: cada intent necessita la seva. Si no la té, no entra ni a la cua.
+    if: needs.aprovacio.outputs.intent == github.run_attempt
     runs-on: ubuntu-latest
     # Aquí i no a tot el workflow: esperar una aprovació no ha de bloquejar el desplegament següent.
     concurrency:
@@ -77,9 +79,6 @@ jobs:
       CORS_ORIGINS: ${{ vars.CORS_ORIGINS }}
     steps:
       - uses: actions/checkout@v4
-
-      - name: Comprova que aquest intent està aprovat
-        run: node .github/scripts/desplegament.mjs aprovat "${{ needs.aprovacio.outputs.intent }}"
 
       - name: Comprova la configuració
         run: |
