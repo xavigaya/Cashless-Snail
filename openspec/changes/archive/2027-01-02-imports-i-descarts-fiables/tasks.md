@@ -16,4 +16,4 @@
 
 - [x] 3.1 Proves noves i de regressió, i tipus de tots els paquets
 - [x] 3.2 Revisió independent amb Codex, amb les troballes resoltes o acceptades a `design.md`
-- [ ] 3.3 Comprovar en un Android amb polseres el canvi de preu durant un torn i un descart
+- [x] 3.3 Comprovar en un Android amb polseres el canvi de preu durant un torn i un descart
