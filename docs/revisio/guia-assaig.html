@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="ca"><head><meta charset="utf-8"><title>Guia de l’assaig amb voluntaris</title>
+<style>
+@page { size: A4; margin: 10mm; }
+body { font: 9.3pt/1.32 "Segoe UI", Arial, sans-serif; color: #111; max-width: 190mm; margin: auto; }
+h1 { font-size: 15pt; margin: 0 0 1mm; } h2 { font-size: 10.5pt; margin: 2.6mm 0 .8mm; }
+p, ul, ol { margin: 0 0 1mm; } ul, ol { padding-left: 5mm; }
+table { width: 100%; border-collapse: collapse; } th, td { border: 1px solid #777; padding: 1mm 1.5mm; text-align: left; vertical-align: top; }
+th { background: #eee; font-size: 8pt; } .n { width: 4mm; text-align: center; } .r { width: 15mm; } .line td { height: 5.5mm; }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 0 6mm; }
+</style></head><body>
+<h1>Guia de l’assaig amb voluntaris</h1>
+<p>Data: ____________ &nbsp; Mòbil: __________________ &nbsp; Versió de l’app: ____________ &nbsp; Responsable: __________________</p>
+<div class="two"><div>
+<h2>Abans de començar</h2>
+<ul><li>Saldo <b>fictici</b>: cap diner real.</li>
+<li>Esdeveniment <b>Actiu</b>, amb límit sense connexió de 20 € i període de devolució obert.</li>
+<li>Un mòbil de barra i un de taquilla, amb la caixa oberta.</li>
+<li>5 polseres, una de nova i una amb 1 € o menys.</li>
+<li>Un cronòmetre. No apuntis noms, només A i B.</li></ul>
+</div><div>
+<h2>Com es fa</h2>
+<ul><li>Dues persones que <b>no coneguin l’app</b>, d’una en una.</li>
+<li>Explica-la en 10 minuts com a màxim.</li>
+<li>Llegeix la tasca en veu alta i <b>calla</b>: no indiquis cap botó.</li>
+<li>Ajuda només si es bloqueja, i apunta-ho.</li>
+<li>Pregunta després: «Què ha passat? S’ha cobrat?»</li></ul>
+</div></div>
+<h2>Tasques</h2>
+<table><tr><th></th><th>Demana-li</th><th>Va bé si…</th><th class="r">A: temps</th><th class="r">A: ajuda / errors</th><th class="r">B: temps</th><th class="r">B: ajuda / errors</th></tr><tr><td class="n">1</td><td><b>Taquilla.</b> Activa una polsera i recarrega-hi 20 € en efectiu</td><td>Diu l’import que ha de cobrar</td><td></td><td></td><td></td><td></td></tr><tr><td class="n">2</td><td><b>Taquilla.</b> Retorna el saldo d’una altra polsera</td><td>Diu el cost abans, i espera «Saldo retornat» per lliurar els diners</td><td></td><td></td><td></td><td></td></tr><tr><td class="n">3</td><td><b>Barra.</b> Cobra 2 cerveses i 1 aigua</td><td>Ho fa sense ajuda</td><td></td><td></td><td></td><td></td></tr><tr><td class="n">4</td><td><b>Barra.</b> Cobra més del que hi ha a la polsera</td><td>Veu la pantalla vermella i no serveix</td><td></td><td></td><td></td><td></td></tr><tr><td class="n">5</td><td><b>Barra.</b> Cobra 5 vendes seguides, <b>a l’exterior i amb sol</b></td><td>Llegeix la pantalla i distingeix els colors</td><td></td><td></td><td></td><td></td></tr><tr><td class="n">6</td><td><b>Barra.</b> Cobra amb una polsera que <b>no</b> acostes: espera</td><td>Als 8 s veu que pot fer servir el QR o el codi</td><td></td><td></td><td></td><td></td></tr><tr><td class="n">7</td><td><b>Barra.</b> Cobra 3 vendes <b>sense internet</b> (vegeu «Tall de xarxa»)</td><td>Entén que la pantalla taronja vol dir «cobrat»</td><td></td><td></td><td></td><td></td></tr><tr><td class="n">8</td><td><b>Cap de barra.</b> Anul·la l’última venda</td><td>Troba «Anul·la» i comprova que és la venda correcta</td><td></td><td></td><td></td><td></td></tr></table>
+<h2>Tall de xarxa (tasca 7)</h2>
+<p>Connecta el mòbil de barra al wifi d’un altre mòbil i, sense avisar, <b>treu les dades mòbils</b> d’aquest altre sense apagar-ne el wifi. El mode avió no serveix: respon massa de pressa. Mesura de la lectura a la pantalla taronja. En acabar, torna a posar les dades i comprova que les 3 vendes s’envien soles, una sola vegada.</p>
+<table><tr><th>Temps d’espera</th><th>Previst</th><th>1a mesura</th><th>2a mesura</th><th>Massa llarg, bé o massa curt?</th></tr>
+<tr class="line"><td>Primera venda sense internet</td><td>6 s com a màxim</td><td></td><td></td><td></td></tr>
+<tr class="line"><td>Vendes següents</td><td>2 s</td><td></td><td></td><td></td></tr>
+<tr class="line"><td>Avís de QR o codi si no es llegeix la polsera</td><td>8 s</td><td></td><td></td><td></td></tr></table>
+<h2>Amb TalkBack (ho fa la persona responsable)</h2>
+<p>Activa’l a <i>Configuració → Accessibilitat → TalkBack</i>. Un toc llegeix; dos tocs premen. Cobra una venda sense mirar la pantalla.</p>
+<p>☐ Diu el producte i l’import &nbsp; ☐ Diu si s’ha cobrat o no &nbsp; ☐ Diu l’avís de sense connexió &nbsp; ☐ No queda encallat enlloc</p>
+<h2>En acabar</h2>
+<p>☐ Cap venda pendent ni rebutjada als mòbils &nbsp; ☐ Caixa tancada i diferència explicada: ________ € &nbsp; ☐ Vendes del backoffice = vendes fetes</p>
+<p><b>S’ha superat si</b> totes dues persones cobren i recarreguen sense ajuda, ningú confon taronja amb «no cobrat» i no hi ha cap venda duplicada ni perduda.</p>
+<p>Observacions:</p>
+</body></html>

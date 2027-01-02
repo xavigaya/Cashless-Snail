@@ -33,6 +33,8 @@ Referència: menys de 200 persones, una barra, una taquilla i Supabase gratuït.
 
 Entre 10 i 20 persones de confiança i dos voluntaris que no coneguin l'app, encara sense diners reals.
 
+Per als dos voluntaris, imprimeix la [guia de l'assaig](guia-assaig.html) (una pàgina; obre-la amb el navegador).
+
 - [ ] Mesurar el temps per venda, les lectures fallides i les vegades que demanen ajuda.
 - [ ] Simular un tall de xarxa de 10 minuts sense avisar.
 - [ ] Fer el tancament complet i quadrar-lo amb el backoffice.
