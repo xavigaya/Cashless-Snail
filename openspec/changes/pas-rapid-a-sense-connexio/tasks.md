@@ -11,5 +11,17 @@
 
 ## 3. Verificació
 
-- [ ] 3.1 Mesurar en un Android el temps amb mode avió, wifi sense internet i xarxa lenta
+- [x] 3.1 Mesurar en un Android el temps amb mode avió, wifi sense internet i xarxa lenta
+
+  Mesurat el 2027-01-02 amb la versió `593b109` i un servidor intermedi que simula la xarxa (el cas «wifi sense internet» és un servidor que no respon mai):
+
+  | Cas | Espera del mòbil |
+  |---|---|
+  | Xarxa lenta | 3,5 s, cobrada amb connexió |
+  | Primera venda sense resposta | 6,0 s |
+  | Venda següent | 2,0 s |
+  | Venda per sobre del límit | 6,0 s, no cobrada |
+  | Venda registrada sense que arribi la resposta | 6,0 s, no duplicada |
+  | Mode avió | 2 s o menys, a ull |
+
 - [ ] 3.2 Validar els 6 i 2 segons amb la persona responsable després de l’assaig
