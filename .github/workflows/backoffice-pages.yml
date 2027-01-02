@@ -9,7 +9,10 @@ on:
     paths:
       - "apps/backoffice/**"
       - "packages/shared/**"
+      - "package.json"
       - "pnpm-lock.yaml"
+      - "pnpm-workspace.yaml"
+      - "tsconfig.base.json"
       - ".github/workflows/backoffice-pages.yml"
   workflow_dispatch:
 
@@ -74,6 +77,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Comprova que no hi ha cap versió més nova
-        run: node .github/scripts/desplegament.mjs vigent "apps/backoffice/**" "packages/shared/**" "pnpm-lock.yaml" ".github/workflows/backoffice-pages.yml"
+        run: node .github/scripts/desplegament.mjs vigent "apps/backoffice/**" "packages/shared/**" "package.json" "pnpm-lock.yaml" "pnpm-workspace.yaml" "tsconfig.base.json" ".github/workflows/backoffice-pages.yml"
       - id: deployment
         uses: actions/deploy-pages@v4

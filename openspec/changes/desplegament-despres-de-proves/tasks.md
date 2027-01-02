@@ -13,8 +13,8 @@
 
 ## 3. Verificació
 
-- [ ] 3.1 Comprovar en una branca de prova que una prova fallida atura el desplegament
-- [ ] 3.2 Comprovar que una execució manual des d’una branca s’atura amb les proves correctes
+- [x] 3.1 Comprovar en una branca de prova que una prova fallida atura el desplegament
+- [x] 3.2 Comprovar que una execució manual des d’una branca s’atura amb les proves correctes
 - [ ] 3.3 Revisió independent amb Codex, amb les troballes resoltes
 - [ ] 3.4 Configurar els entorns `supabase` i `github-pages` a GitHub (persona propietària), abans de fusionar
 - [ ] 3.5 Comprovar a `main` que el primer desplegament espera l’aprovació

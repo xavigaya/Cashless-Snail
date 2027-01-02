@@ -19,7 +19,10 @@ on:
       - "apps/api/**"
       - "packages/shared/**"
       - "supabase/**"
+      - "package.json"
       - "pnpm-lock.yaml"
+      - "pnpm-workspace.yaml"
+      - "tsconfig.base.json"
       - ".github/workflows/supabase.yml"
   workflow_dispatch:
 
@@ -51,7 +54,7 @@ jobs:
       # També abans d'entrar a la cua: GitHub només hi guarda una tasca en espera, i una d'antiga en trauria la vigent.
       - uses: actions/checkout@v4
       - name: Comprova que no hi ha cap versió més nova
-        run: node .github/scripts/desplegament.mjs vigent "apps/api/**" "packages/shared/**" "supabase/**" "pnpm-lock.yaml" ".github/workflows/supabase.yml"
+        run: node .github/scripts/desplegament.mjs vigent "apps/api/**" "packages/shared/**" "supabase/**" "package.json" "pnpm-lock.yaml" "pnpm-workspace.yaml" "tsconfig.base.json" ".github/workflows/supabase.yml"
 
   desplega:
     needs: aprovacio
@@ -70,9 +73,6 @@ jobs:
       CORS_ORIGINS: ${{ vars.CORS_ORIGINS }}
     steps:
       - uses: actions/checkout@v4
-
-      - name: Comprova que no hi ha cap versió més nova
-        run: node .github/scripts/desplegament.mjs vigent "apps/api/**" "packages/shared/**" "supabase/**" "pnpm-lock.yaml" ".github/workflows/supabase.yml"
 
       - name: Comprova la configuració
         run: |
@@ -101,6 +101,10 @@ jobs:
       - run: pnpm install --frozen-lockfile --filter "@cashless/api..."
       - run: pnpm --filter @cashless/shared build
       - run: pnpm --filter @cashless/api build
+
+      # Just abans de tocar producció: main pot haver canviat mentre es compilava.
+      - name: Comprova que no hi ha cap versió més nova
+        run: node .github/scripts/desplegament.mjs vigent "apps/api/**" "packages/shared/**" "supabase/**" "package.json" "pnpm-lock.yaml" "pnpm-workspace.yaml" "tsconfig.base.json" ".github/workflows/supabase.yml"
 
       - name: Aplica les migracions
         run: node apps/api/dist/db/migrate.js

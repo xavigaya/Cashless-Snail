@@ -115,15 +115,19 @@ for (const [fitxer, final, entorn, publica] of [
     assert.doesNotMatch(workflow(fitxer), /always\(\)|failure\(\)|cancelled\(\)|continue-on-error/);
     for (const [nom, bloc] of mapa) assert.equal(bloc.includes(publica), nom === final, nom);
 
-    // La versió es comprova abans de publicar.
-    const bloc = mapa.get(final);
-    assert.ok(bloc.indexOf('desplegament.mjs vigent') > 0);
-    assert.ok(bloc.indexOf('desplegament.mjs vigent') < bloc.indexOf(publica));
+    // La versió es comprova just abans de publicar: mentre es compila, main pot canviar.
+    const passos = mapa.get(final).split(/^ {6}- /m);
+    const publicacio = passos.findIndex((p) => p.includes(publica));
+    assert.match(passos[publicacio - 1], /desplegament\.mjs vigent/);
   });
 
   test(`${fitxer}: la versió es compara amb els mateixos fitxers que activen el desplegament`, () => {
     const text = workflow(fitxer);
     const activadors = [...text.match(/^ {4}paths:\n((?: {6}- .*\n)+)/m)[1].matchAll(/"(.+)"/g)].map((m) => m[1]);
+    // La configuració de l'arrel també canvia el que es compila.
+    for (const ruta of ['package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', 'tsconfig.base.json', `.github/workflows/${fitxer}`]) {
+      assert.ok(activadors.includes(ruta), ruta);
+    }
     for (const [, rutes] of text.matchAll(/desplegament\.mjs vigent (.+)$/gm)) {
       assert.deepEqual([...rutes.matchAll(/"(.+?)"/g)].map((m) => m[1]), activadors);
     }
