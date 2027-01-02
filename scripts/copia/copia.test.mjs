@@ -110,6 +110,12 @@ test('si a l’original li faltava la seguretat per files, la restauració la hi
   assert.equal(await sql(nova, `SELECT count(*) FROM pg_tables WHERE schemaname = 'public' AND NOT rowsecurity`), '0');
 });
 
+test('un error de la base de dades no ensenya les dades de la fila', async () => {
+  const error = await sql(origen, `INSERT INTO wristbands (id, code, status) VALUES ('${id(9)}', 'DADAPRIVADA', 'res')`).catch((e) => e);
+  assert.match(error.message, /check constraint/);
+  assert.doesNotMatch(error.message, /DADAPRIVADA/);
+});
+
 test('les variables de PostgreSQL de l’ordinador no desvien la connexió', async () => {
   Object.assign(process.env, { PGHOSTADDR: '203.0.113.1', PGSERVICE: 'un-altre', PGOPTIONS: '-c search_path=res' });
   try {
@@ -201,8 +207,13 @@ test('no substitueix mai una còpia anterior', () => {
   try {
     writeFileSync(join(dir, 'a'), 'nova');
     writeFileSync(join(dir, 'b'), 'antiga');
-    assert.throws(() => desaSenseSubstituir(join(dir, 'a'), join(dir, 'b')), /EEXIST/);
+    assert.throws(() => desaSenseSubstituir(join(dir, 'a'), join(dir, 'b')), /Ja existeix/);
     assert.equal(readFileSync(join(dir, 'b'), 'utf8'), 'antiga');
+    // Si el disc o l'USB desa malament el fitxer, no en queda cap que sembli bo.
+    assert.throws(() => desaSenseSubstituir(join(dir, 'a'), join(dir, 'c'), (_, a) => writeFileSync(a, 'nov')), /no és igual/);
+    assert.deepEqual(readdirSync(dir).sort(), ['a', 'b']);
+    desaSenseSubstituir(join(dir, 'a'), join(dir, 'c'));
+    assert.equal(readFileSync(join(dir, 'c'), 'utf8'), 'nova');
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

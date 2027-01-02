@@ -10,7 +10,7 @@
  */
 import { spawn, spawnSync } from 'node:child_process';
 import { createCipheriv, createDecipheriv, randomBytes, scryptSync } from 'node:crypto';
-import { appendFileSync, constants, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, constants, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { devNull, homedir, tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
@@ -72,7 +72,8 @@ function executa(nom, args, connexio, entrada) {
   return final;
 }
 
-const PSQL = ['-X', '-A', '-t', '-q', '-v', 'ON_ERROR_STOP=1', '-f', '-'];
+// Errors curts: el context podria ensenyar en pantalla files amb dades personals.
+const PSQL = ['-X', '-A', '-t', '-q', '-v', 'ON_ERROR_STOP=1', '-v', 'VERBOSITY=terse', '-v', 'SHOW_CONTEXT=never', '-f', '-'];
 
 export async function sql(connexio, text) {
   return (await executa('psql', PSQL, connexio, text)).toString('utf8').trim();
@@ -384,8 +385,19 @@ export function rebutjaRepositori(carpeta) {
   }
 }
 
-/** Copia un fitxer, però falla si la destinació ja existeix. */
-export const desaSenseSubstituir = (de, a) => copyFileSync(de, a, constants.COPYFILE_EXCL);
+/** Copia un fitxer i només li dona el nom definitiu quan ha comprovat que és igual. No en substitueix mai cap. */
+export function desaSenseSubstituir(de, a, copiaFitxer = copyFileSync) {
+  if (existsSync(a)) throw new Error(`Ja existeix el fitxer ${a}.`);
+  const incomplet = `${a}.incomplet`;
+  try {
+    copiaFitxer(de, incomplet, constants.COPYFILE_EXCL);
+    if (!readFileSync(incomplet).equals(readFileSync(de))) throw new Error('el fitxer desat no és igual');
+  } catch (error) {
+    rmSync(incomplet, { force: true });
+    throw new Error(`No s’ha pogut desar ${a}: ${error.message}. La còpia bona és a ${de}.`);
+  }
+  renameSync(incomplet, a);
+}
 
 /** Llegeix una contrasenya sense mostrar-la. */
 function preguntaSecret(text) {
@@ -460,13 +472,11 @@ async function fes(opcions) {
   }
   const final = join(carpeta, `${nom}.copia`);
   desaSenseSubstituir(provisional, final);
-  if (!readFileSync(final).equals(fitxer)) throw new Error(`El fitxer ${final} no s’ha desat bé. La còpia comprovada és a ${provisional}.`);
   rmSync(provisional);
   console.log(`Desada a ${final}`);
   if (opcions.segona) {
     const segona = join(resolve(opcions.segona), basename(final));
     desaSenseSubstituir(final, segona);
-    if (!readFileSync(segona).equals(fitxer)) throw new Error(`La segona còpia, ${segona}, no és igual. Torna-la a copiar.`);
     console.log(`Segona còpia a ${segona}`);
   }
   mostra(resultat);
