@@ -251,6 +251,9 @@ function primeraLinia({ proces, sortida }) {
   });
 }
 
+/** Es torna a mirar dins de la transacció: entre la primera comprovació i la restauració, algú hi podria crear taules. */
+const SI_ES_BUIDA = `DO $$ BEGIN IF EXISTS (SELECT 1 FROM pg_tables WHERE schemaname = 'public') THEN RAISE EXCEPTION 'Aquesta base de dades ja té taules'; END IF; END $$;\n`;
+
 /** Restaura el bolcat en una base de dades sense taules. Amb `tancament` (SQL), tot va en una sola transacció: o tot o res. */
 async function aboca(bolcat, connexio, tancament = '') {
   const taules = Number(await sql(connexio, `SELECT count(*) FROM pg_tables WHERE schemaname = 'public'`));
@@ -262,7 +265,7 @@ async function aboca(bolcat, connexio, tancament = '') {
     const llista = join(dir, 'index.txt');
     writeFileSync(llista, index.split(/\r?\n/).filter((l) => !/ (SCHEMA - public|COMMENT - SCHEMA public) /.test(l)).join('\n'));
     const ordres = await executa('pg_restore', ['--no-owner', '--no-privileges', `--use-list=${llista}`, '--file=-'], undefined, bolcat);
-    await executa('psql', ['--single-transaction', '-o', devNull, ...PSQL], connexio, Buffer.concat([ordres, Buffer.from(`\nRESET search_path;\n${tancament}`)]));
+    await executa('psql', ['--single-transaction', '-o', devNull, ...PSQL], connexio, Buffer.concat([Buffer.from(SI_ES_BUIDA), ordres, Buffer.from(`\nRESET search_path;\n${tancament}`)]));
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
