@@ -1,5 +1,5 @@
 /** Components bàsics de la interfície del terminal. */
-import { useEffect, type ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import { ActivityIndicator, Image, Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
@@ -150,6 +150,11 @@ export function WaitOverlay({ title }: { title: string | null }) {
 
 /** Pantalla completa verda, taronja o vermella amb el resultat d'una operació. */
 export function ResultOverlay({ result, onDismiss }: { result: ResultState | null; onDismiss: () => void }) {
+  // La pantalla es repinta sovint (cua de vendes): només un resultat nou ha de vibrar o engegar el temporitzador.
+  const dismiss = useRef(onDismiss);
+  useEffect(() => {
+    dismiss.current = onDismiss;
+  }, [onDismiss]);
   useEffect(() => {
     if (!result) return;
     void Haptics.notificationAsync(
@@ -158,9 +163,9 @@ export function ResultOverlay({ result, onDismiss }: { result: ResultState | nul
       () => undefined,
     );
     if (!closesAlone(result)) return;
-    const timer = setTimeout(onDismiss, 2500);
+    const timer = setTimeout(() => dismiss.current(), 2500);
     return () => clearTimeout(timer);
-  }, [result, onDismiss]);
+  }, [result]);
 
   if (!result) return null;
   const { background, ink } = resultColors[!result.ok ? 'bad' : result.warn ? 'warn' : 'ok'];
