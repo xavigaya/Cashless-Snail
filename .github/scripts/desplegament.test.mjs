@@ -111,6 +111,11 @@ for (const [fitxer, final, entorn, publica] of [
     assert.ok(etapesPrevies(mapa, ambEntorn[0]).has('comprovacions'));
     assert.match(mapa.get(ambEntorn[0]), new RegExp(`^ {4}environment:(?: ${entorn}$|\\n {6}name: ${entorn}$)`, 'm'));
 
+    // I torna a comprovar l'entorn com a primer pas, perquè en repetir-la no es repeteixen les comprovacions.
+    const protegida = mapa.get(ambEntorn[0]).split(/^ {6}- /m);
+    assert.match(protegida[1], /^uses: actions\/checkout@/);
+    assert.match(protegida[2], new RegExp(`GITHUB_TOKEN: .*\\n {8}run: .*desplegament\\.mjs entorn ${entorn}$`, 'm'));
+
     // Cap tasca no s'executa si n'ha fallat una d'anterior, i només l'última publica.
     assert.doesNotMatch(workflow(fitxer), /always\(\)|failure\(\)|cancelled\(\)|continue-on-error/);
     for (const [nom, bloc] of mapa) assert.equal(bloc.includes(publica), nom === final, nom);
@@ -157,6 +162,10 @@ test('només la tasca que publica el backoffice té permís per publicar', () =>
   for (const [nom, bloc] of tasques('backoffice-pages.yml')) {
     assert.equal(/: write$/m.test(bloc), nom === 'deploy', nom);
   }
+});
+
+test('supabase.yml: l’aprovació no consta a GitHub com un desplegament fet', () => {
+  assert.match(tasques('supabase.yml').get('aprovacio'), /^ {4}environment:\n {6}name: supabase\n {6}deployment: false$/m);
 });
 
 test('cap execució no en cancel·la una altra', () => {

@@ -49,12 +49,20 @@ jobs:
   aprovacio:
     needs: comprovacions
     runs-on: ubuntu-latest
-    environment: supabase
+    # Sense registre de desplegament: aquí encara no s'ha publicat res.
+    environment:
+      name: supabase
+      deployment: false
     outputs:
       intent: ${{ steps.aprovat.outputs.intent }}
     steps:
-      # També abans d'entrar a la cua: GitHub només hi guarda una tasca en espera, i una d'antiga en trauria la vigent.
       - uses: actions/checkout@v4
+      # Altre cop aquí: «Re-run failed jobs» no repeteix la tasca «comprovacions».
+      - name: Comprova que l'entorn demana aprovació
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node .github/scripts/desplegament.mjs entorn supabase
+      # També abans d'entrar a la cua: GitHub només hi guarda una tasca en espera, i una d'antiga en trauria la vigent.
       - name: Comprova que no hi ha cap versió més nova
         run: node .github/scripts/desplegament.mjs vigent "apps/api/**" "packages/shared/**" "supabase/**" "package.json" "pnpm-lock.yaml" "pnpm-workspace.yaml" "tsconfig.base.json" ".github/workflows/supabase.yml"
       - id: aprovat
