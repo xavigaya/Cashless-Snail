@@ -64,7 +64,7 @@ async function readWristbandUid(): Promise<Reading> {
     const tag = await NfcManager.getTag();
     const uid = tag?.id ? normalizeUid(String(tag.id)) : null;
     if (!uid || !isValidUid(uid)) return { problem: 'invalid' };
-    if (Platform.OS === 'ios') await NfcManager.setAlertMessageIOS('Polsera llegida');
+    if (Platform.OS === 'ios') await NfcManager.setAlertMessageIOS('Polsera llegida').catch(() => undefined);
     return { uid };
   } catch (error) {
     return { problem: cancellations !== before || error instanceof NfcError.UserCancel ? 'cancelled' : 'failed' };

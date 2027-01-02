@@ -7,6 +7,11 @@ El terminal SHALL permetre treure una unitat d’un producte sense buidar la cis
 - **WHEN** hi ha 3 cerveses i 1 aigua i l’operador treu una cervesa
 - **THEN** queden 2 cerveses i 1 aigua, i el total s’actualitza
 
+#### Scenario: Correcció després d’una venda sense confirmar
+- **GIVEN** una venda sense confirmar que el servidor havia registrat
+- **WHEN** l’operador treu un producte, el torna a afegir i cobra la mateixa polsera
+- **THEN** la venda conserva l’identificador i no es cobra dues vegades
+
 ### Requirement: Confirmació d’anul·lació
 El terminal SHALL demanar confirmació abans d’anul·lar una venda, mostrant-ne l’import, l’hora i els productes.
 

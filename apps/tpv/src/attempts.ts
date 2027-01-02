@@ -61,7 +61,7 @@ export class SaleAttempts {
     return uncertain;
   }
 
-  /** La cistella ha canviat o ja s'ha cobrat: la propera venda és una altra. */
+  /** La cistella s'ha buidat o ja s'ha cobrat: la propera venda és una altra. */
   clear(): void {
     this.uncertain.clear();
   }

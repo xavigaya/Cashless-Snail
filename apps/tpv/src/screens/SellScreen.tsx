@@ -10,7 +10,7 @@ import { formatEuros, MOVEMENT_TYPE_LABELS, type Movement, type OperatorSession,
 import { ApiRequestError, newOperationId, type TpvApi } from '../api';
 import { BigButton, ErrorText, Header, ResultOverlay, Screen, styles as ui, WaitOverlay, type ResultState } from '../components';
 import { SaleAttempts } from '../attempts';
-import { removeOne, type Cart } from '../cart';
+import { cartLines, removeOne, type Cart } from '../cart';
 import { errorResult, sameReadingResult, uncertainResult, voidFailure } from '../feedback';
 import { loadCatalog, offlineQueue, saveCatalog, type QueueState } from '../offline';
 import { colors, sizes } from '../theme';
@@ -71,14 +71,9 @@ export function SellScreen({ api, context, session, onLogout }: { api: TpvApi; c
   const lines = Object.entries(cart).filter(([, q]) => q > 0);
   const total = lines.reduce((sum, [id, q]) => sum + (byId.get(id)?.priceCents ?? 0) * q, 0);
 
-  const add = (id: string) => {
-    attempts.clear();
-    setCart((c) => ({ ...c, [id]: (c[id] ?? 0) + 1 }));
-  };
-  const remove = (id: string) => {
-    attempts.clear();
-    setCart((c) => removeOne(c, id));
-  };
+  // Corregir la cistella no oblida les vendes sense confirmar: si torna a quedar igual, ha de ser la mateixa venda.
+  const add = (id: string) => setCart((c) => ({ ...c, [id]: (c[id] ?? 0) + 1 }));
+  const remove = (id: string) => setCart((c) => removeOne(c, id));
   const clear = () => {
     attempts.clear();
     setCart({});
@@ -91,7 +86,7 @@ export function SellScreen({ api, context, session, onLogout }: { api: TpvApi; c
     charges.current += 1;
     setReading(null);
     setResult(null); // El d'una consulta anterior taparia la pantalla d'espera.
-    const cartKey = JSON.stringify(lines);
+    const cartKey = JSON.stringify(cartLines(cart));
     const expected = attempts.needsSameReading(wristband, cartKey);
     if (expected) {
       setResult(sameReadingResult(expected));
@@ -103,7 +98,7 @@ export function SellScreen({ api, context, session, onLogout }: { api: TpvApi; c
       const res = await api.sale(
         saleId,
         wristband,
-        lines.map(([productId, quantity]) => ({ productId, quantity })),
+        cartLines(cart),
         canGoOffline(wristband),
       );
       attempts.clear();
@@ -147,7 +142,7 @@ export function SellScreen({ api, context, session, onLogout }: { api: TpvApi; c
       terminalId: context.terminal.id,
       wristband,
       operatorId: session.operator.id,
-      lines: lines.map(([productId, quantity]) => ({ productId, quantity, unitPriceCents: byId.get(productId)?.priceCents ?? 0 })),
+      lines: cartLines(cart).map((line) => ({ ...line, unitPriceCents: byId.get(line.productId)?.priceCents ?? 0 })),
       totalCents: total,
       clientCreatedAt: new Date().toISOString(),
     });

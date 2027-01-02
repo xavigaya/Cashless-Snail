@@ -2,11 +2,13 @@
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, mock, test } from 'node:test';
 import { TpvApi } from '../src/api';
-import { removeOne } from '../src/cart';
+import { SaleAttempts } from '../src/attempts';
+import { cartLines, removeOne } from '../src/cart';
 import { closesAlone, voidFailure } from '../src/feedback';
 import { watchWristband, type ReadProblem } from '../src/nfc';
 import { resultColors } from '../src/theme';
 import { nfc, type Step } from './stubs/nfc-manager';
+import { Platform } from './stubs/react-native';
 
 const settle = async () => {
   for (let i = 0; i < 20; i++) await new Promise((r) => setImmediate(r));
@@ -29,7 +31,8 @@ function watch(...steps: Step[]) {
 
 beforeEach(() => {
   mock.timers.enable({ apis: ['setTimeout'] });
-  Object.assign(nfc, { steps: [], requests: 0, cancelMs: 0, closing: 0, overlapped: false });
+  Object.assign(nfc, { steps: [], requests: 0, cancelMs: 0, closing: 0, overlapped: false, alertFails: false });
+  Platform.OS = 'android';
 });
 afterEach(async () => {
   stop?.();
@@ -100,6 +103,30 @@ test('treure una unitat no toca la resta de la cistella', () => {
   assert.deepEqual(removeOne(cart, 'water'), { beer: 3 });
   assert.deepEqual(removeOne(cart, 'altre'), cart);
   assert.deepEqual(cart, { beer: 3, water: 1 });
+});
+
+test('a iOS, un identificador ja llegit és vàlid encara que falli el missatge de la sessió', async () => {
+  Platform.OS = 'ios';
+  nfc.alertFails = true;
+  const seen = watch({ id: '04A23B11' });
+  await advance(2_000);
+  assert.deepEqual(seen, { uids: ['04A23B11'], problems: [], slow: 0 });
+});
+
+test('corregir la cistella i deixar-la igual no canvia l’identificador d’una venda sense confirmar', () => {
+  let n = 0;
+  const attempts = new SaleAttempts(() => `id-${++n}`);
+  const wristband = { uid: '04A23B11' };
+  const key = (cart: Record<string, number>) => JSON.stringify(cartLines(cart));
+  const cart = { beer: 1, water: 2 };
+  const id = attempts.idFor(wristband, key(cart));
+  attempts.failed(wristband, key(cart), id, new Error('sense resposta'));
+  // Treu la cervesa i la torna a afegir: ara és l'última de la cistella.
+  const without = removeOne(cart, 'beer');
+  assert.notEqual(attempts.idFor(wristband, key(without)), id);
+  const again = { ...without, beer: 1 };
+  assert.deepEqual(Object.keys(again), ['water', 'beer']);
+  assert.equal(attempts.idFor(wristband, key(again)), id);
 });
 
 const sale = { amountCents: 600 };

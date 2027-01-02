@@ -4,7 +4,7 @@ export const NfcError = { UserCancel };
 export const NfcTech = { NfcA: 'NfcA', IsoDep: 'IsoDep', MifareIOS: 'mifare' };
 
 export type Step = { id?: string } | 'error';
-export const nfc = { steps: [] as Step[], requests: 0, cancelMs: 0, closing: 0, overlapped: false };
+export const nfc = { steps: [] as Step[], requests: 0, cancelMs: 0, closing: 0, overlapped: false, alertFails: false };
 
 let tag: { id?: string } | null = null;
 let pending: ((e: Error) => void) | null = null;
@@ -25,7 +25,9 @@ export default {
     await new Promise((_, reject) => (pending = reject));
   },
   getTag: async () => tag,
-  setAlertMessageIOS: async () => undefined,
+  setAlertMessageIOS: async () => {
+    if (nfc.alertFails) throw new Error('session invalidated');
+  },
   cancelTechnologyRequest: async () => {
     pending?.(new UserCancel());
     pending = null;
