@@ -71,6 +71,15 @@ export class SaleAttempts {
   }
 }
 
+/** Anul·lacions sense confirmar, per venda: identificador de l'operació i venda que s'anul·la. */
+export type UncertainVoids<T> = Map<string, { id: string; sale: T }>;
+
+/** Últimes operacions, amb les anul·lacions sense confirmar que ja no hi surten al davant. */
+export function withUncertainVoids<T extends { id: string }>(recent: T[], uncertain: UncertainVoids<T>): T[] {
+  const listed = new Set(recent.map((m) => m.id));
+  return [...[...uncertain.values()].map((u) => u.sale).filter((m) => !listed.has(m.id)), ...recent];
+}
+
 /** Recàrrega o activació enviada que encara no s'ha confirmat. */
 export interface BoxOfficeOperation {
   id: string;

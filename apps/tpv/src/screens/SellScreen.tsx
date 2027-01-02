@@ -9,7 +9,7 @@ import { FlatList, Modal, Pressable, ScrollView, StyleSheet, Text, useWindowDime
 import { formatEuros, MOVEMENT_TYPE_LABELS, type Movement, type OperatorSession, type Product, type TerminalContext, type WristbandRef } from '@cashless/shared';
 import { ApiRequestError, newOperationId, type TpvApi } from '../api';
 import { BigButton, ErrorText, Header, ResultOverlay, Screen, styles as ui, WaitOverlay, type ResultState } from '../components';
-import { SaleAttempts } from '../attempts';
+import { SaleAttempts, withUncertainVoids, type UncertainVoids } from '../attempts';
 import { cartLines, removeOne, type Cart } from '../cart';
 import { errorResult, sameReadingResult, uncertainResult, VOID_UNCERTAIN_TEXT, voidFailure } from '../feedback';
 import { loadCatalog, offlineQueue, saveCatalog, type QueueState } from '../offline';
@@ -35,7 +35,7 @@ export function SellScreen({ api, context, session, onLogout }: { api: TpvApi; c
   const attempts = useRef(new SaleAttempts(newOperationId)).current;
   // Anul·lacions sense confirmar, per venda: en repetir-les es fa servir el mateix identificador.
   // Són aquí i no a la finestra perquè no es perdin en tancar-la.
-  const uncertainVoids = useRef(new Map<string, string>()).current;
+  const uncertainVoids = useRef<UncertainVoids<Movement>>(new Map()).current;
   const { width } = useWindowDimensions();
   const columns = Math.max(2, Math.floor(width / 170));
 
@@ -324,7 +324,7 @@ function VoidsModal({
   onResult,
 }: {
   api: TpvApi;
-  uncertain: Map<string, string>;
+  uncertain: UncertainVoids<Movement>;
   onClose: () => void;
   onResult: (r: ResultState) => void;
 }) {
@@ -341,7 +341,7 @@ function VoidsModal({
   }, [api]);
 
   async function voidSale(m: Movement) {
-    const id = uncertain.get(m.id) ?? newOperationId();
+    const id = uncertain.get(m.id)?.id ?? newOperationId();
     setBusy(true);
     setError(null);
     try {
@@ -357,7 +357,7 @@ function VoidsModal({
         onResult(failure.done);
         return;
       }
-      if (failure.uncertain) uncertain.set(m.id, id);
+      if (failure.uncertain) uncertain.set(m.id, { id, sale: m });
       else uncertain.delete(m.id);
       setError(failure.message);
     } finally {
@@ -404,7 +404,7 @@ function VoidsModal({
         <Header title="Últimes operacions" right={<BigButton label="Tanca" tone="ghost" onPress={close} style={local.headerButton} />} />
         <ErrorText message={error} />
         <FlatList
-          data={items ?? []}
+          data={withUncertainVoids(items ?? [], uncertain)}
           keyExtractor={(m) => m.id}
           contentContainerStyle={{ padding: 16, gap: 10 }}
           ListEmptyComponent={<Text style={ui.muted}>{items ? 'Encara no hi ha operacions.' : 'Carregant…'}</Text>}
