@@ -4,11 +4,11 @@
  *
  * Sense connexió es pot continuar cobrant fins al límit de l'esdeveniment (vegeu offline.ts).
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { FlatList, Modal, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { formatEuros, MOVEMENT_TYPE_LABELS, type Movement, type OperatorSession, type Product, type TerminalContext, type WristbandRef } from '@cashless/shared';
 import { ApiRequestError, newOperationId, type TpvApi } from '../api';
-import { BigButton, ErrorText, Header, ResultOverlay, Screen, styles as ui, type ResultState } from '../components';
+import { BigButton, ErrorText, Header, ResultOverlay, Screen, styles as ui, WaitOverlay, type ResultState } from '../components';
 import { SaleAttempts } from '../attempts';
 import { errorResult, sameReadingResult, uncertainResult } from '../feedback';
 import { loadCatalog, offlineQueue, saveCatalog, type QueueState } from '../offline';
@@ -34,6 +34,7 @@ export function SellScreen({ api, context, session, onLogout }: { api: TpvApi; c
   const [queue, setQueue] = useState<QueueState>(offlineQueue.current);
   const [showRejected, setShowRejected] = useState(false);
   const offlineLimit = context.event.offlineSaleLimitCents;
+  const reachable = useSyncExternalStore(api.subscribe, api.isReachable);
 
   const load = useCallback(async () => {
     try {
@@ -71,6 +72,9 @@ export function SellScreen({ api, context, session, onLogout }: { api: TpvApi; c
     setCart({});
   };
 
+  /** Si la venda cap dins del límit sense connexió (per venda i per polsera en aquest terminal). */
+  const canGoOffline = (wristband: WristbandRef) => offlineLimit > 0 && offlineQueue.pendingFor(wristband) + total <= offlineLimit;
+
   async function charge(wristband: WristbandRef) {
     setReading(null);
     const cartKey = JSON.stringify(lines);
@@ -86,6 +90,7 @@ export function SellScreen({ api, context, session, onLogout }: { api: TpvApi; c
         saleId,
         wristband,
         lines.map(([productId, quantity]) => ({ productId, quantity })),
+        canGoOffline(wristband),
       );
       attempts.clear();
       setCart({});
@@ -110,7 +115,7 @@ export function SellScreen({ api, context, session, onLogout }: { api: TpvApi; c
    */
   async function chargeOffline(wristband: WristbandRef, id: string) {
     const pendingForWristband = offlineQueue.pendingFor(wristband);
-    if (offlineLimit <= 0 || total > offlineLimit || pendingForWristband + total > offlineLimit) {
+    if (!canGoOffline(wristband)) {
       setResult({
         ok: false,
         title: 'Sense connexió',
@@ -180,6 +185,7 @@ export function SellScreen({ api, context, session, onLogout }: { api: TpvApi; c
         }
       />
 
+      {!reachable && <Text style={ui.offline}>Sense connexió amb el servidor</Text>}
       <ErrorText message={loadError} />
       <FlatList
         key={columns}
@@ -234,6 +240,7 @@ export function SellScreen({ api, context, session, onLogout }: { api: TpvApi; c
 
       {showVoids && <VoidsModal api={api} onClose={() => setShowVoids(false)} onResult={setResult} />}
       {showRejected && <RejectedModal queue={queue} onClose={() => setShowRejected(false)} />}
+      <WaitOverlay title={busy ? `Cobrant ${formatEuros(total)}…` : null} />
       <ResultOverlay result={result} onDismiss={() => setResult(null)} />
     </Screen>
   );

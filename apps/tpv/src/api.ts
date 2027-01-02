@@ -22,6 +22,10 @@ import type {
 
 const TIMEOUT_MS = 10_000;
 const RETRIES = 2;
+/** Espera total d'una venda, amb els reintents inclosos, abans de cobrar sense connexió. */
+const SALE_WAIT_MS = 6_000;
+/** La mateixa espera quan la venda anterior ja no ha rebut resposta: no cal fer esperar tota la cua. */
+const SALE_WAIT_OFFLINE_MS = 2_000;
 
 /**
  * Errors que el llibre retorna després de mirar si l'identificador ja existeix. Cap altre no demostra que
@@ -70,6 +74,16 @@ export class ApiRequestError extends Error {
   }
 }
 
+/** Espera, però acaba abans si s'esgota el temps total. */
+const pause = (ms: number, deadline?: AbortSignal) =>
+  new Promise<void>((resolve) => {
+    const timer = setTimeout(resolve, ms);
+    deadline?.addEventListener('abort', () => {
+      clearTimeout(timer);
+      resolve();
+    });
+  });
+
 export const newOperationId = (): string => Crypto.randomUUID();
 
 function query(ref: WristbandRef): string {
@@ -78,6 +92,14 @@ function query(ref: WristbandRef): string {
 
 export class TpvApi {
   operatorToken: string | null = null;
+
+  /** L'última venda no ha rebut resposta i el servidor encara no ha tornat a respondre. */
+  private saleUnanswered = false;
+  private reachable = true;
+  private readonly listeners = new Set<() => void>();
+  /** Ordre de les peticions, per no fer cas d'una fallada antiga que arriba tard. */
+  private started = 0;
+  private answeredAt = 0;
 
   constructor(
     readonly apiUrl: string,
@@ -114,8 +136,23 @@ export class TpvApi {
     return this.request<Movement[]>('GET', '/tpv/recent');
   }
 
-  sale(id: string, wristband: WristbandRef, lines: { productId: string; quantity: number }[]) {
-    return this.request<OperationResult>('POST', '/tpv/sales', { id, wristband, lines, clientCreatedAt: new Date().toISOString() }, true);
+  /** Si l'última comunicació amb el servidor ha anat bé. */
+  readonly isReachable = (): boolean => this.reachable;
+
+  readonly subscribe = (listener: () => void): (() => void) => {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  };
+
+  /** `canGoOffline`: si no es pot cobrar sense connexió, sempre s'espera el temps sencer. */
+  async sale(id: string, wristband: WristbandRef, lines: { productId: string; quantity: number }[], canGoOffline = true): Promise<OperationResult> {
+    const waitMs = canGoOffline && this.saleUnanswered ? SALE_WAIT_OFFLINE_MS : SALE_WAIT_MS;
+    try {
+      return await this.request<OperationResult>('POST', '/tpv/sales', { id, wristband, lines, clientCreatedAt: new Date().toISOString() }, true, waitMs);
+    } catch (error) {
+      if (error instanceof ApiRequestError && error.isUnavailable && !this.reachable) this.saleUnanswered = true;
+      throw error;
+    }
   }
 
   topup(id: string, wristband: WristbandRef, amountCents: number, method: 'cash' | 'card') {
@@ -150,24 +187,60 @@ export class TpvApi {
   /**
    * Fa la petició. Les operacions amb identificador propi (`retry`) es reintenten
    * si falla la xarxa, perquè el servidor garanteix que no es dupliquen.
+   * Amb `totalMs`, tots els intents i les pauses comparteixen aquest temps.
    */
-  private async request<T>(method: 'GET' | 'POST', path: string, body?: unknown, retry = false): Promise<T> {
+  private async request<T>(method: 'GET' | 'POST', path: string, body?: unknown, retry = false, totalMs?: number): Promise<T> {
+    if (totalMs === undefined) return this.attempt<T>(method, path, body, retry);
+    const deadline = new AbortController();
+    const timer = setTimeout(() => deadline.abort(), totalMs);
+    try {
+      return await this.attempt<T>(method, path, body, retry, deadline.signal);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  private async attempt<T>(method: 'GET' | 'POST', path: string, body: unknown, retry: boolean, deadline?: AbortSignal): Promise<T> {
     const attempts = retry ? RETRIES + 1 : 1;
     let lastError: ApiRequestError | null = null;
     for (let i = 0; i < attempts; i++) {
       try {
-        return await this.once<T>(method, path, body);
+        return await this.once<T>(method, path, body, deadline);
       } catch (error) {
         if (!(error instanceof ApiRequestError)) throw error;
         if (!error.isNetwork) throw lastError ? new ApiRequestError(error.error, true) : error;
         lastError = error;
-        await new Promise((r) => setTimeout(r, 400 * (i + 1)));
+        if (i < attempts - 1 && !deadline?.aborted) await pause(400 * (i + 1), deadline);
+        if (deadline?.aborted) break;
       }
     }
     throw lastError!;
   }
 
-  private async once<T>(method: 'GET' | 'POST', path: string, body?: unknown): Promise<T> {
+  /** Anota si el servidor ha respost. Un rebuig també és una resposta. */
+  private track(order: number, answered: boolean): void {
+    if (answered) {
+      this.answeredAt = Math.max(this.answeredAt, order);
+      this.saleUnanswered = false;
+    } else if (order < this.answeredAt) return;
+    if (this.reachable === answered) return;
+    this.reachable = answered;
+    for (const listener of this.listeners) listener();
+  }
+
+  private async once<T>(method: 'GET' | 'POST', path: string, body?: unknown, deadline?: AbortSignal): Promise<T> {
+    const order = ++this.started;
+    try {
+      const data = await this.send<T>(method, path, body, deadline);
+      this.track(order, true);
+      return data;
+    } catch (error) {
+      this.track(order, error instanceof ApiRequestError && !error.isUnavailable);
+      throw error;
+    }
+  }
+
+  private async send<T>(method: 'GET' | 'POST', path: string, body?: unknown, deadline?: AbortSignal): Promise<T> {
     const headers: Record<string, string> = { Accept: 'application/json' };
     if (body !== undefined) headers['Content-Type'] = 'application/json';
     if (this.terminalToken) headers['X-Terminal-Token'] = this.terminalToken;
@@ -182,7 +255,7 @@ export class TpvApi {
         method,
         headers,
         body: body === undefined ? undefined : JSON.stringify(body),
-        signal: controller.signal,
+        signal: deadline ?? controller.signal,
       });
       // Una resposta correcta amb el cos tallat és com no haver-la rebut. En un error, el cos és opcional.
       data = response.ok ? await response.json() : await response.json().catch(() => undefined);

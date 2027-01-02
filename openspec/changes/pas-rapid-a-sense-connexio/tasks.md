@@ -2,12 +2,12 @@
 
 ## 1. Client
 
-- [ ] 1.1 Afegir proves amb temps simulat per a primera venda, segona venda i recuperació
-- [ ] 1.2 Aplicar el temps total i l’estat de connexió a `api.ts`
+- [x] 1.1 Afegir proves amb temps simulat per a la primera venda, la segona, la que supera el límit, la recuperació i la taquilla
+- [x] 1.2 Aplicar el temps total i l’estat de connexió a `api.ts`
 
 ## 2. Pantalla
 
-- [ ] 2.1 Afegir la pantalla d’espera i l’indicador de connexió a `SellScreen.tsx`
+- [x] 2.1 Afegir la pantalla d’espera i l’indicador de connexió a `SellScreen.tsx`
 
 ## 3. Verificació
 
