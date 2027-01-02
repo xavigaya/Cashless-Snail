@@ -24,7 +24,7 @@ Referència: menys de 200 persones, una barra, una taquilla i Supabase gratuït.
 | Taquilla sense xarxa | No es registra cap cobrament i el taquiller sap què ha de dir |
 | Bloquejar una polsera i cobrar-hi | Es rebutja amb connexió |
 | Relleu i tancament de caixa amb una diferència provocada | La diferència surt exacta |
-| Fer una còpia i restaurar-la en una base buida | Mateixos moviments i saldos |
+| Fer una còpia i restaurar-la en una base buida (fet el 2027-01-02 amb les dades de prova) | Mateixos moviments i saldos |
 | 4 hores d'ús continuat | La bateria i la sessió aguanten |
 
 **Condició:** cap diferència de saldo, cap duplicat i cap venda perduda.

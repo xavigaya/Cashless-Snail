@@ -2,7 +2,7 @@
 
 ## Purpose
 
-TBD - created by archiving change copia-i-restauracio. Update Purpose after archive.
+Còpies xifrades de la base de dades, comprovades restaurant-les, i recuperació en una base de dades nova. El procediment és a `docs/supabase.md`.
 
 ## Requirements
 
