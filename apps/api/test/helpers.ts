@@ -12,6 +12,9 @@ import type { AppConfig } from '../src/config';
 
 export const TEST_DATABASE_URL = process.env.TEST_DATABASE_URL ?? 'postgres://postgres@127.0.0.1:5433/cashless_test';
 
+/** Origen autoritzat del backoffice. Amb TEST_API_URL, aquella API hi ha de tenir CORS_ORIGINS. */
+export const TEST_ORIGIN = 'https://backoffice.test';
+
 /** Connexió directa a la base de dades de proves (per preparar dades o fer comprovacions). */
 export function testSql(): SqlClient {
   return createSql(TEST_DATABASE_URL, { max: 2 });
@@ -39,7 +42,7 @@ export async function createTestServer(): Promise<RunningServer> {
     databaseUrl: TEST_DATABASE_URL,
     jwtSecret: 'clau-de-proves-prou-llarga-per-signar-tokens',
     port: 0,
-    corsOrigins: [],
+    corsOrigins: [TEST_ORIGIN],
     publicApiUrl: 'http://localhost:3000',
   };
   return startServer(config, createSql(TEST_DATABASE_URL, { max: 20 }), 0);
