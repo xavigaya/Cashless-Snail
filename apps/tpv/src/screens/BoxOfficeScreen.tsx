@@ -11,7 +11,7 @@ import { formatCode, formatEuros, type Balance, type CashShift, type OperatorSes
 import { ApiRequestError, newOperationId, type TpvApi } from '../api';
 import { BigButton, ErrorText, Header, NumberPad, ResultOverlay, Screen, styles as ui, type ResultState } from '../components';
 import { unconfirmedOperations, type BoxOfficeOperation } from '../attempts';
-import { activationResult, discardErrorResult, discardText, errorResult, METHOD_LABELS, pendingText, refundResult, storageErrorResult, uncertainResult } from '../feedback';
+import { activationResult, discardErrorResult, discardText, errorResult, METHOD_LABELS, pendingText, refundErrorResult, refundResult, storageErrorResult, uncertainResult } from '../feedback';
 import { colors, sizes } from '../theme';
 import { WristbandReader } from '../WristbandReader';
 
@@ -111,6 +111,13 @@ export function BoxOfficeScreen({
     }
   }
 
+  /** El saldo s'ha gastat o retornat en un altre lloc: el que es veu a la pantalla ja no és cert. */
+  async function refreshIfEmpty(ref: WristbandRef, error: unknown) {
+    if (!(error instanceof ApiRequestError) || error.error.code !== 'NOTHING_TO_REFUND') return;
+    // Si no es pot tornar a llegir, no es deixa a la vista un saldo antic.
+    setCurrent(await api.balance(ref).then((balance) => ({ ref, balance }), () => null));
+  }
+
   /** Demana al servidor què es retornaria ara i ho mostra. Encara no registra res. */
   async function askRefund(ref: WristbandRef) {
     setBusy(true);
@@ -120,7 +127,8 @@ export function BoxOfficeScreen({
       setQuote(next);
     } catch (e) {
       setQuote(null);
-      setResult(errorResult(e, FAILED_TITLES.refund));
+      setResult(refundErrorResult(e));
+      await refreshIfEmpty(ref, e);
     } finally {
       setBusy(false);
     }
@@ -172,6 +180,7 @@ export function BoxOfficeScreen({
       setResult(uncertain ? uncertainResult(e, op.kind) : errorResult(e, FAILED_TITLES[op.kind]));
       // Es torna a ensenyar amb l'import nou: la persona l'ha de tornar a acceptar.
       if (!uncertain && e instanceof ApiRequestError && e.error.code === 'REFUND_CHANGED') await askRefund(op.wristband);
+      if (op.kind === 'refund') await refreshIfEmpty(op.wristband, e);
       // El torn s'ha tancat (p. ex. des del backoffice): es torna a la pantalla de caixa.
       if (e instanceof ApiRequestError && e.error.code === 'SHIFT_NOT_OPEN') void loadShift();
     } finally {

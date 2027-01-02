@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import type { ErrorCode } from '@cashless/shared';
 import { ApiRequestError, TpvApi } from '../src/api';
 import { UnconfirmedOperations, type BoxOfficeOperation } from '../src/attempts';
-import { closesAlone, discardText, errorResult, pendingText, refundResult, storageErrorResult, uncertainResult } from '../src/feedback';
+import { closesAlone, discardText, errorResult, pendingText, refundErrorResult, refundResult, storageErrorResult, uncertainResult } from '../src/feedback';
 import { data } from './stubs/async-storage';
 
 const T1 = '12222222-2222-4222-8222-222222222222';
@@ -77,6 +77,15 @@ test('devolució desada sense el saldo, o amb menys saldo que efectiu: dades mal
     await assert.rejects(new UnconfirmedOperations().load(), /malmeses/, String(paidCents));
   }
   data.clear();
+});
+
+test('devolució: si no es pot consultar l’import, es diu de no lliurar diners i no que estigui pendent', () => {
+  for (const status of [0, 500, 503]) {
+    const r = refundErrorResult(error('INTERNAL_ERROR', status, 'Error'));
+    assert.match(r.detail ?? '', /No lliuris diners/, String(status));
+    assert.doesNotMatch(`${r.title} ${r.detail}`, /confirmar|duplicat/, String(status));
+  }
+  assert.match(refundErrorResult(error('REFUNDS_NOT_OPEN', 422, 'del 20 al 27')).detail ?? '', /del 20 al 27/);
 });
 
 test('devolució: els missatges d’error i de pendent parlen de lliurar diners, no de cobrar', () => {

@@ -143,6 +143,14 @@ export function activationResult(
   };
 }
 
+/** No s'ha pogut consultar o fer una devolució, i segur que no s'ha registrat. */
+export function refundErrorResult(error: unknown): ResultState {
+  if (error instanceof ApiRequestError && error.isUncertain) {
+    return { ok: false, title: error.isNetwork ? 'Sense connexió' : 'No s’ha pogut retornar', detail: 'No lliuris diners. Torna-ho a provar d’aquí a una estona.' };
+  }
+  return errorResult(error, 'No s’ha pogut retornar');
+}
+
 export function errorResult(error: unknown, fallback = 'No s’ha pogut fer l’operació'): ResultState {
   if (!(error instanceof ApiRequestError)) {
     return { ok: false, title: fallback, detail: error instanceof Error ? error.message : undefined };

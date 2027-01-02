@@ -17,6 +17,6 @@
 
 ## 3. Verificació
 
-- [ ] 3.1 Proves noves i de regressió, tipus de tots els paquets i Edge Function
+- [x] 3.1 Proves noves i de regressió, tipus de tots els paquets i Edge Function
 - [ ] 3.2 Revisió independent amb Codex, amb les troballes resoltes o acceptades a `design.md`
 - [ ] 3.3 Comprovar en un Android amb polseres una devolució, una repetició i el tancament de caixa
