@@ -35,6 +35,10 @@ export async function nfcEnabled(): Promise<boolean> {
 
 /** Lectura interrompuda, o xip sense un UID vàlid. */
 export type ReadProblem = 'failed' | 'invalid';
+export const PROBLEM_TEXT: Record<ReadProblem, string> = {
+  failed: 'No s’ha pogut llegir. Torna a apropar la polsera i no la moguis.',
+  invalid: 'Aquest xip no és vàlid. Prova-ho amb el QR o el codi imprès.',
+};
 /** `closed`: l'operador ha tancat la finestra de lectura d'iOS. */
 type Reading = { uid: string } | { problem: ReadProblem | 'cancelled' | 'closed' };
 
@@ -102,15 +106,18 @@ function cancelNfcRead(): void {
 /** Espera una polsera fins que en llegeix una o s'atura. Retorna la funció per aturar-ho. */
 export function watchWristband(handlers: { onUid: (uid: string) => void; onProblem: (problem: ReadProblem) => void; onSlow: () => void; onClosed: () => void }): () => void {
   let active = true;
-  let message = READ_TEXT;
+  let isSlow = false;
+  let problemText = '';
+  // Només el mostra iOS, on la finestra del sistema tapa els avisos de l'app.
+  const message = () => [problemText, isSlow ? SLOW_TEXT : ''].filter(Boolean).join(' ') || READ_TEXT;
   const slow = setTimeout(() => {
-    message = SLOW_TEXT;
-    if (Platform.OS === 'ios') void NfcManager.setAlertMessageIOS(message).catch(() => undefined);
+    isSlow = true;
+    if (Platform.OS === 'ios') void NfcManager.setAlertMessageIOS(message()).catch(() => undefined);
     handlers.onSlow();
   }, SLOW_MS);
   void (async () => {
     while (active) {
-      const reading = await readWristbandUid(message);
+      const reading = await readWristbandUid(message());
       if (!active) return;
       if ('uid' in reading) {
         active = false;
@@ -124,7 +131,10 @@ export function watchWristband(handlers: { onUid: (uid: string) => void; onProbl
         handlers.onClosed();
         return;
       }
-      if (reading.problem !== 'cancelled') handlers.onProblem(reading.problem);
+      if (reading.problem !== 'cancelled') {
+        problemText = PROBLEM_TEXT[reading.problem];
+        handlers.onProblem(reading.problem);
+      }
       await pause(PAUSE_MS);
     }
   })();

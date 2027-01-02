@@ -8,15 +8,10 @@ import { CameraView, useCameraPermissions } from 'expo-camera';
 import * as Haptics from 'expo-haptics';
 import { isValidCode, normalizeCode, parseWristbandQr, type WristbandRef } from '@cashless/shared';
 import { BigButton, ErrorText, Screen, styles as ui } from './components';
-import { nfcEnabled, watchWristband, type ReadProblem } from './nfc';
+import { nfcEnabled, PROBLEM_TEXT, watchWristband } from './nfc';
 import { colors, sizes } from './theme';
 
 type Mode = 'nfc' | 'qr' | 'manual';
-
-const PROBLEM_TEXT: Record<ReadProblem, string> = {
-  failed: 'No s’ha pogut llegir. Torna a apropar la polsera i no la moguis.',
-  invalid: 'Aquest xip no és vàlid. Prova-ho amb el QR o el codi imprès.',
-};
 
 export function WristbandReader({
   visible,

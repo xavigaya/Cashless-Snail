@@ -160,6 +160,17 @@ test('la polsera llegida es lliura de seguida, sense esperar que es tanqui l’a
   assert.deepEqual(seen, { uids: ['04A23B11'], problems: [], slow: 0 });
 });
 
+test('a iOS, la finestra que es torna a obrir explica per què ha fallat la lectura', async () => {
+  Platform.OS = 'ios';
+  watch({ id: 'zz' }, 'error');
+  await advance(2_000);
+  assert.equal(nfc.opened.length, 3);
+  assert.match(nfc.opened[1]!, /no és vàlid/);
+  assert.match(nfc.opened[2]!, /Torna a apropar/);
+  await advance(6_500);
+  assert.match(nfc.alerts.at(-1)!, /QR/);
+});
+
 test('treure una unitat no toca la resta de la cistella', () => {
   const cart = { beer: 3, water: 1 };
   assert.deepEqual(removeOne(cart, 'beer'), { beer: 2, water: 1 });
