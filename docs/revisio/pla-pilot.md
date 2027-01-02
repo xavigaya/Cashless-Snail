@@ -41,7 +41,8 @@ Entre 10 i 20 persones de confiança i dos voluntaris que no coneguin l'app, enc
 
 ## 4. Abans de cobrar diners reals
 
-- [ ] Devolució del saldo aplicada i provada, i fiança a 0 €.
+- [x] Devolució del saldo aplicada i provada (2027-01-02), i fiança a 0 €.
+- [ ] Preu de la polsera i període i cost de la devolució definits a l’esdeveniment.
 - [ ] Condicions de devolució, fiscalitat i protecció de dades validades per la gestoria o assessoria.
 - [ ] Aplicats i provats els canvis prioritaris aprovats.
 - [ ] Límit sense connexió i saldo màxim decidits. Proposta inicial: 10 € i 50 €.

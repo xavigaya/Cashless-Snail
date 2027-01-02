@@ -11,7 +11,7 @@
 | Servidor del pilot | Supabase gratuït, amb les vendes sense connexió actuals i còpies manuals |
 | Servidor local sincronitzat amb Supabase | Es vol, però després del pilot |
 | Proves reals fetes | Android amb les polseres actuals. Ni iPhone ni lector USB |
-| Saldo que sobra (2/1/2027) | Es pot retornar, amb un possible cost i dins d'un període concret. Proposta: `openspec/changes/devolucio-del-saldo` |
+| Saldo que sobra (2/1/2027) | Es pot retornar, amb un possible cost i dins d'un període concret. Fet: `docs/caixa-i-offline.md` |
 | Fiança (2/1/2027) | No n'hi ha: la polsera es compra. A la configuració, preu de la polsera i fiança a 0 € |
 | Validació legal, fiscal i de protecció de dades (2/1/2027) | La farà una gestoria o assessoria, abans de cobrar diners reals |
 
