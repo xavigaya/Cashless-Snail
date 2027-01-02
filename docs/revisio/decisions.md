@@ -11,6 +11,9 @@
 | Servidor del pilot | Supabase gratuït, amb les vendes sense connexió actuals i còpies manuals |
 | Servidor local sincronitzat amb Supabase | Es vol, però després del pilot |
 | Proves reals fetes | Android amb les polseres actuals. Ni iPhone ni lector USB |
+| Saldo que sobra (2/1/2027) | Es pot retornar, amb un possible cost i dins d'un període concret. Proposta: `openspec/changes/devolucio-del-saldo` |
+| Fiança (2/1/2027) | No n'hi ha: la polsera es compra. A la configuració, preu de la polsera i fiança a 0 € |
+| Validació legal, fiscal i de protecció de dades (2/1/2027) | La farà una gestoria o assessoria, abans de cobrar diners reals |
 
 ## Pendents
 
@@ -18,13 +21,10 @@
 | --- | --- | --- | --- |
 | 1 | Com s'inclou l'iPhone? | Es volia una PWA per a tots dos sistemes, però Safari no admet Web NFC | Vegeu la comparació de sota |
 | 2 | Quin xip porten les polseres, i tenen QR o codi imprès? | En depenen la resistència a còpies i l'alternativa a l'NFC | Comprovar-ho amb un mòbil (pas 1 del pla de pilot) |
-| 3 | Què es fa amb el saldo que sobra? | No hi ha cap flux de devolució | Decidir-ho i comunicar-ho abans de la primera recàrrega amb diners reals |
-| 4 | Es farà servir fiança? | Es pot cobrar, però no retornar | Fiança a 0 € al pilot |
 | 5 | La recàrrega ha de pagar el deute o s'ha de bloquejar? | El codi el paga; l'especificació inicial deia de bloquejar-la | Mantenir el codi: és més simple per a la taquilla |
 | 6 | L'anul·lació necessita el PIN del cap de barra? | Avui cal que el cap de barra hi entri amb la seva sessió | Mantenir-ho al pilot i observar si fa nosa |
 | 7 | Caixer i cambrer són perfils diferents? | Avui tenen els mateixos permisos | Unificar-los si no hi ha cap diferència real |
 | 8 | Com es corregeix una activació feta per error? | No es pot anul·lar | Definir-ho amb la política de devolucions |
-| 9 | Qui valida la part legal, fiscal i de protecció de dades? | L'especificació inicial ho deixa pendent d'un assessor | Fer-ho abans de cobrar diners reals |
 | 10 | Calen la impressora de cuina i els informes PDF o Excel? | La documentació els posa a la fase 1 i no existeixen | Deixar-los fora d'un pilot amb una sola barra |
 
 ### iPhone: opcions

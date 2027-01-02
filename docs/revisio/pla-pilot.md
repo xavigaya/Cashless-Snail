@@ -41,7 +41,8 @@ Entre 10 i 20 persones de confiança i dos voluntaris que no coneguin l'app, enc
 
 ## 4. Abans de cobrar diners reals
 
-- [ ] Resoltes les decisions 3, 4 i 9 de [decisions.md](decisions.md): saldo sobrant, fiança i validació legal.
+- [ ] Devolució del saldo aplicada i provada, i fiança a 0 €.
+- [ ] Condicions de devolució, fiscalitat i protecció de dades validades per la gestoria o assessoria.
 - [ ] Aplicats i provats els canvis prioritaris aprovats.
 - [ ] Límit sense connexió i saldo màxim decidits. Proposta inicial: 10 € i 50 €.
 - [ ] Desplegaments aturats i còpia feta el mateix dia.
