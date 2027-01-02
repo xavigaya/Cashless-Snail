@@ -2,6 +2,19 @@
 
 Projecte: plataforma cashless multi-entitat per a esdeveniments. L’usuari treballa en català: escriu en català la interfície, els missatges d’error, els comentaris i la documentació.
 
+## Metodologia de desenvolupament
+
+- Utilitza OpenSpec per definir qualsevol canvi funcional.
+- No implementis sense una especificació aprovada.
+- Defineix escenaris BDD (Given/When/Then).
+- Aplica TDD: Red → Green → Refactor.
+- No eliminis ni debilitis proves per aconseguir que passin.
+- Executa les proves noves i les de regressió.
+- Sotmet els canvis a una revisió independent amb Codex.
+- No arxivis el canvi fins que s'hagin resolt
+  les incidències i validat els criteris d'acceptació.
+- No publiquis una versió sense aprovació humana.
+
 ## Ordres
 
 - `pnpm install` i després `pnpm build:shared` (l’API consumeix `packages/shared/dist`).

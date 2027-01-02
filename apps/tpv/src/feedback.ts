@@ -1,11 +1,14 @@
 /** Converteix errors de l'API en missatges clars per a la pantalla de resultat. */
-import { formatEuros } from '@cashless/shared';
+import { formatEuros, type Movement } from '@cashless/shared';
 import { ApiRequestError } from './api';
-import type { ReadingKind } from './attempts';
+import type { BoxOfficeOperation, ReadingKind } from './attempts';
 import type { ResultState } from './components';
+
+export const METHOD_LABELS = { cash: 'efectiu', card: 'targeta' } as const;
 
 /** No se sap si l'operació s'ha registrat: cal repetir-la igual, perquè el servidor la reconegui. */
 export function uncertainResult(error: unknown): ResultState {
+  if (error instanceof ApiRequestError && error.error.code === 'MOVEMENT_CONFLICT') return conflictResult();
   const cause = error instanceof ApiRequestError && !error.isUncertain ? ` (${error.message})` : '';
   return {
     ok: false,
@@ -26,6 +29,46 @@ export function sameReadingResult(expected: ReadingKind): ResultState {
 /** El dispositiu no pot desar o llegir les operacions de taquilla: no s'ha enviat res. */
 export function storageErrorResult(): ResultState {
   return { ok: false, title: 'No s’ha enviat', detail: 'El mòbil no pot accedir a les operacions desades. No cobris res. Torna-ho a provar; si continua igual, fes servir un altre mòbil i avisa el responsable.' };
+}
+
+/** El descart no s'ha pogut desar: l'operació continua sense confirmar. */
+export function discardErrorResult(): ResultState {
+  return {
+    ok: false,
+    title: 'No s’ha descartat',
+    detail: 'El mòbil no pot desar el canvi i l’operació continua sense confirmar. Torna-ho a provar; si continua igual, fes servir un altre mòbil i avisa el responsable.',
+  };
+}
+
+/** L'identificador ja consta amb altres dades: repetir-ho no ho resoldrà mai. */
+function conflictResult(): ResultState {
+  return {
+    ok: false,
+    title: 'Cal revisar-ho',
+    detail: 'Aquesta operació ja consta al servidor amb altres dades. No tornis a cobrar: avisa el responsable perquè en miri els moviments.',
+  };
+}
+
+/**
+ * Activació confirmada. Es cobra el que ha registrat el servidor: el preu pot haver canviat
+ * des que l'app el va llegir.
+ */
+export function activationResult(
+  op: Pick<BoxOfficeOperation, 'amountCents' | 'method'>,
+  movements: Pick<Movement, 'amountCents'>[],
+  alreadyRecorded: boolean,
+): { result: ResultState; priceChanged: boolean } {
+  const charged = movements.reduce((sum, m) => sum + m.amountCents, 0);
+  const priceChanged = charged !== op.amountCents;
+  const charge = `Cobra ${formatEuros(charged)} en ${METHOD_LABELS[op.method]}`;
+  const detail = [
+    alreadyRecorded ? `${charge} només si encara no ho havies fet: ja havia quedat registrada i no s’ha repetit.` : charge,
+    priceChanged ? `Atenció: l’import ha canviat de ${formatEuros(op.amountCents)} a ${formatEuros(charged)}.` : '',
+  ];
+  return {
+    result: { ok: true, warn: priceChanged, title: 'Polsera activada', detail: detail.filter(Boolean).join(priceChanged && !alreadyRecorded ? '. ' : ' ') },
+    priceChanged,
+  };
 }
 
 export function errorResult(error: unknown, fallback = 'No s’ha pogut fer l’operació'): ResultState {
@@ -55,6 +98,8 @@ export function errorResult(error: unknown, fallback = 'No s’ha pogut fer l’
         title: 'Polsera amb deute',
         detail: `Deu ${formatEuros((error.error.details as { debtCents?: number } | undefined)?.debtCents ?? 0)} d’una venda sense connexió: cal recarregar a la taquilla`,
       };
+    case 'MOVEMENT_CONFLICT':
+      return conflictResult();
     case 'SHIFT_NOT_OPEN':
       return { ok: false, title: 'Caixa tancada', detail: error.message };
     case 'EVENT_NOT_ACTIVE':

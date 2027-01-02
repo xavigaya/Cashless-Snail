@@ -1,4 +1,5 @@
 # Publica el backoffice a GitHub Pages, connectat a l'API de Supabase.
+# Abans de publicar passa les proves i espera l'aprovació de l'entorn «github-pages».
 # Cal activar-ho una vegada: Settings → Pages → Source: "GitHub Actions". Guia: docs/supabase.md
 name: Backoffice a GitHub Pages
 
@@ -8,23 +9,39 @@ on:
     paths:
       - "apps/backoffice/**"
       - "packages/shared/**"
+      - "package.json"
       - "pnpm-lock.yaml"
+      - "pnpm-workspace.yaml"
+      - "tsconfig.base.json"
       - ".github/workflows/backoffice-pages.yml"
   workflow_dispatch:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
-
-concurrency:
-  group: pages
-  cancel-in-progress: true
+  actions: read
 
 jobs:
-  build:
+  proves:
+    # No fa res fins que s'ha configurat el projecte de Supabase.
     if: vars.SUPABASE_PROJECT_REF != ''
+    uses: ./.github/workflows/ci.yml
+
+  comprovacions:
+    # Atura el desplegament si no és des de main o si GitHub no demanaria l'aprovació.
+    needs: proves
     runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node .github/scripts/desplegament.mjs entorn github-pages
+
+  build:
+    needs: comprovacions
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: read
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -44,13 +61,29 @@ jobs:
       - uses: actions/upload-pages-artifact@v3
         with:
           path: apps/backoffice/dist
+          # El mateix temps que GitHub espera una aprovació (per defecte es conserva un dia).
+          retention-days: 30
 
   deploy:
     needs: build
     runs-on: ubuntu-latest
+    # Només aquí: les proves i la compilació no han de poder publicar.
+    permissions:
+      contents: read
+      actions: read
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
+      - uses: actions/checkout@v4
+      # Altre cop aquí: «Re-run failed jobs» no repeteix la tasca «comprovacions».
+      - name: Comprova que l'entorn demana aprovació
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node .github/scripts/desplegament.mjs entorn github-pages
+      - name: Comprova que no hi ha cap versió més nova
+        run: node .github/scripts/desplegament.mjs vigent "apps/backoffice/**" "packages/shared/**" "package.json" "pnpm-lock.yaml" "pnpm-workspace.yaml" "tsconfig.base.json" ".github/workflows/backoffice-pages.yml"
       - id: deployment
         uses: actions/deploy-pages@v4

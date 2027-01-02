@@ -1,15 +1,20 @@
 # Tasks
 
-## 1. Flux de desplegament
+## 1. Comprovacions prèvies
 
-- [ ] 1.1 Fer reutilitzable `ci.yml` i exigir-lo a `supabase.yml` i `backoffice-pages.yml`
-- [ ] 1.2 Crear l’entorn protegit a GitHub (persona propietària) i lligar-hi el desplegament
+- [x] 1.1 Escriure les proves de l’entorn protegit, de la versió vigent i de l’ordre de les etapes, i veure-les fallar
+- [x] 1.2 Implementar `.github/scripts/desplegament.mjs`
 
-## 2. Recuperació
+## 2. Flux de desplegament
 
-- [ ] 2.1 Escriure el procediment de còpia, restauració i congelació a `docs/supabase.md`
-- [ ] 2.2 Assajar la restauració en una base de dades buida i comparar moviments i saldos
+- [x] 2.1 Fer reutilitzable `ci.yml` i exigir-lo a `supabase.yml` i `backoffice-pages.yml`
+- [x] 2.2 Encadenar proves, comprovacions, aprovació i desplegament
+- [x] 2.3 Documentar a `docs/supabase.md` la configuració, l’aprovació i la congelació
 
 ## 3. Verificació
 
-- [ ] 3.1 Comprovar en una branca de prova que una prova fallida atura el desplegament
+- [x] 3.1 Comprovar en una branca de prova que una prova fallida atura el desplegament
+- [x] 3.2 Comprovar que una execució manual des d’una branca s’atura amb les proves correctes
+- [x] 3.3 Revisió independent amb Codex, amb les troballes resoltes o acceptades a `design.md`
+- [x] 3.4 Configurar els entorns `supabase` i `github-pages` a GitHub (persona propietària), abans de fusionar
+- [ ] 3.5 Comprovar a `main` que el primer desplegament espera l’aprovació

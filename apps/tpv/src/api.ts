@@ -12,6 +12,7 @@ import type {
   OfflineSaleInput,
   Movement,
   OperationResult,
+  ErrorCode,
   OperatorSession,
   PairResult,
   Product,
@@ -21,6 +22,23 @@ import type {
 
 const TIMEOUT_MS = 10_000;
 const RETRIES = 2;
+
+/**
+ * Errors que el llibre retorna després de mirar si l'identificador ja existeix. Cap altre no demostra que
+ * l'operació no estigui registrada: MOVEMENT_CONFLICT vol dir el contrari, i un codi nou no se sap què vol dir.
+ */
+const LEDGER_REJECTIONS: ReadonlySet<ErrorCode> = new Set<ErrorCode>([
+  'INSUFFICIENT_BALANCE',
+  'WRISTBAND_BLOCKED',
+  'WRISTBAND_NOT_FOUND',
+  'WRISTBAND_NOT_ACTIVATED',
+  'WRISTBAND_IN_DEBT',
+  'EVENT_NOT_ACTIVE',
+  'PRODUCT_UNAVAILABLE',
+  'MAX_BALANCE_EXCEEDED',
+  'ALREADY_ACTIVATED',
+  'SHIFT_NOT_OPEN',
+]);
 
 export class ApiRequestError extends Error {
   constructor(
@@ -46,12 +64,9 @@ export class ApiRequestError extends Error {
     return this.isNetwork || this.error.statusCode >= 500;
   }
 
-  /**
-   * El llibre ha rebutjat l'operació. Abans de rebutjar-la mira si l'identificador ja existeix,
-   * així que aquests errors demostren que no estava registrada.
-   */
+  /** El llibre ha rebutjat l'operació després de comprovar que no estava registrada. */
   get provesNotRecorded(): boolean {
-    return [409, 422].includes(this.error.statusCode) || this.error.code === 'WRISTBAND_NOT_FOUND';
+    return LEDGER_REJECTIONS.has(this.error.code);
   }
 }
 

@@ -54,7 +54,7 @@ Backoffice (React) ───────────┘
 
 ## Mancances
 
-Descriuen `main`. M1 i M2 estan corregides a la branca `cashless-snail-spec`, pendents de provar en un Android amb polseres.
+M1 i M2 estan corregides a `main` i provades en un Android amb polseres; cada mòbil necessita la versió nova de l'app. M4 està corregida a la branca `cashless-snail-spec`, pendent de configurar els entorns de GitHub i de fusionar.
 
 | # | Gravetat | Mancança | Evidència | Resposta |
 | --- | --- | --- | --- | --- |
@@ -62,7 +62,7 @@ Descriuen `main`. M1 i M2 estan corregides a la branca `cashless-snail-spec`, pe
 | M2 | Alta | Amb un error 502, 503 o 504 no s'activa la venda sense connexió | **V**, simulat amb el client del TPV | `reintents-segurs-errors-servidor` |
 | M3 | Alta | No es pot retornar saldo ni fiança, ni donar saldo promocional: els tipus de moviment existeixen, però cap ruta els crea | **V** · `enums.ts`, `routes/` | P3, P4 |
 | M4 | Alta | El desplegament i les migracions no esperen les proves | **V** · `supabase.yml` | `desplegament-despres-de-proves` |
-| M5 | Alta | Sense còpies automàtiques ni restauració assajada | **V** · `docs/supabase.md` | `desplegament-despres-de-proves` |
+| M5 | Alta | Sense còpies automàtiques ni restauració assajada | **V** · `docs/supabase.md` | `copia-i-restauracio` |
 | M6 | Mitjana | El backoffice publicat no pot esborrar res: el CORS no permet `DELETE` | **V**, petició prèvia executada | `esborrar-des-del-backoffice-publicat` |
 | M7 | Mitjana | Fins a uns 32 segons d'espera abans de cobrar sense connexió, a cada venda | **V** pel codi · `api.ts` | `pas-rapid-a-sense-connexio` |
 | M8 | Mitjana | Una polsera llegida per NFC i pel codi imprès pot quedar com dues polseres amb saldos separats, si no s'han importat junts l'UID i el codi | **V** pel codi · `findOrCreateWristband` | P1, P2 |
@@ -110,5 +110,6 @@ Els punts 1 a 7 tenen un canvi OpenSpec proposat. Els punts 8 a 10 s'han de vali
 3. `esborrar-des-del-backoffice-publicat`: petit i independent.
 4. `pas-rapid-a-sense-connexio`: depèn del primer.
 5. `cobrament-clar-i-recuperable`.
+6. `copia-i-restauracio`: abans del pilot; no depèn de cap altre.
 
 El servidor local sincronitzat queda per després del pilot. Haurà de garantir que mai hi hagi dos servidors acceptant cobraments alhora.

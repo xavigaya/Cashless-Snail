@@ -8,6 +8,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { isValidCode, topupSchema, type WristbandRef } from '@cashless/shared';
 import { ApiRequestError } from './api';
 import { wristbandKey } from './offline';
+import { loadBlocked, saveBlocked } from './storage';
 
 /**
  * Indica si, després d'aquest error, l'operació encara podria estar registrada.
@@ -82,6 +83,9 @@ export interface BoxOfficeOperation {
   method: 'cash' | 'card';
 }
 
+/** Per què una operació pendent només es pot descartar: el servidor l'ha rebutjada, o consta amb altres dades. */
+export type Unrepeatable = 'rejected' | 'conflict';
+
 const STORAGE_KEY = 'cashless.boxOffice.unconfirmed';
 
 /** Comprova cada camp amb les mateixes regles que l'API. */
@@ -115,6 +119,7 @@ function parseOperations(raw: string): BoxOfficeOperation[] {
 export class UnconfirmedOperations {
   private items: BoxOfficeOperation[] = [];
   private loaded: Promise<void> | null = null;
+  private blocked = new Map<string, Unrepeatable>();
   /** Els canvis es fan d'un en un: cada canvi parteix de l'estat que ha deixat l'anterior. */
   private lock: Promise<void> = Promise.resolve();
 
@@ -124,7 +129,9 @@ export class UnconfirmedOperations {
       try {
         const raw = await AsyncStorage.getItem(STORAGE_KEY);
         // Només l'absència de dades vol dir que no hi ha res pendent.
-        this.items = raw === null ? [] : parseOperations(raw);
+        const items = raw === null ? [] : parseOperations(raw);
+        if (items.length > 0) this.blocked = await loadBlocked();
+        this.items = items;
       } catch (error) {
         this.loaded = null;
         throw error;
@@ -158,11 +165,47 @@ export class UnconfirmedOperations {
     });
   }
 
+  /** Treu una operació confirmada. */
   remove(id: string): Promise<void> {
     return this.mutate(async () => {
       this.items = this.items.filter((o) => o.id !== id);
       // Si no es pot esborrar, després d'un reinici es demanarà repetir-la, i el servidor no la duplicarà.
       await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(this.items)).catch(() => undefined);
+    });
+  }
+
+  unrepeatable(id: string): Unrepeatable | null {
+    return this.blocked.get(id) ?? null;
+  }
+
+  /**
+   * Anota l'error d'un intent i, si el servidor l'ha rebutjat, treu l'operació. Retorna si el resultat és incert.
+   * Si no es pot esborrar, continua pendent (després d'un reinici reapareixeria), però només per descartar-la.
+   */
+  async failed(id: string, error: unknown, wasUncertain: boolean): Promise<boolean> {
+    const uncertain = isStillUncertain(error, wasUncertain);
+    if (!uncertain) await this.discard(id).catch(() => this.block(id, 'rejected'));
+    else if (error instanceof ApiRequestError && error.error.code === 'MOVEMENT_CONFLICT') await this.block(id, 'conflict');
+    return uncertain;
+  }
+
+  private async block(id: string, reason: Unrepeatable): Promise<void> {
+    this.blocked.set(id, reason);
+    // Si tampoc no es pot desar aquí, el bloqueig dura fins que es tanqui l'app.
+    await saveBlocked(this.blocked).catch(() => undefined);
+  }
+
+  /**
+   * Treu una operació que potser no s'ha registrat (descartada o rebutjada). Falla i la conserva si no es pot desar:
+   * si reaparegués després d'un reinici, repetir-la la registraria.
+   */
+  discard(id: string): Promise<void> {
+    return this.mutate(async () => {
+      const items = this.items.filter((o) => o.id !== id);
+      await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(items));
+      this.items = items;
+      // Si no es pot esborrar l'anotació, no fa nosa: l'identificador no es torna a fer servir.
+      if (this.blocked.delete(id)) await saveBlocked(this.blocked).catch(() => undefined);
     });
   }
 
