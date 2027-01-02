@@ -24,3 +24,4 @@
 
 - [Una confirmació alenteix l’anul·lació] → és una acció poc freqüent i mou diners.
 - [Si es decideix una PWA, part d’aquest codi es reescriurà] → els requisits continuen sent vàlids.
+- [A iOS, la llibreria dona la sessió NFC per tancada abans que el sistema ho confirmi, i una lectura immediata podria quedar aturada] → acceptat: ara només es distribueix la versió d’Android. Abans de publicar-ne una per a iOS cal esperar l’esdeveniment de tancament i provar-ho en un iPhone. El codi d’iOS només s’ha provat amb el lector simulat.

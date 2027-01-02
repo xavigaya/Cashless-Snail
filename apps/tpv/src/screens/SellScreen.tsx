@@ -429,7 +429,7 @@ function VoidsModal({
                     {item.lines.map((l) => `${l.quantity}× ${l.name}`).join(', ')}
                   </Text>
                 </View>
-                {canVoid && <BigButton label={uncertain.has(item.id) ? 'Repeteix' : 'Anul·la'} tone="danger" onPress={() => choose(item)} style={{ minWidth: 110 }} />}
+                {canVoid && <BigButton label={uncertain.has(item.id) ? 'Repeteix' : 'Anul·la'} tone="danger" disabled={busy} onPress={() => choose(item)} style={{ minWidth: 110 }} />}
               </View>
             );
           }}
