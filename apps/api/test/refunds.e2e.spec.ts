@@ -261,6 +261,27 @@ describe('Devolució del saldo', () => {
       expect((await refund(w, 800, 100, id).expect(201)).body).toMatchObject({ replayed: true, fromOpenShift: false });
     });
 
+    it('si la caixa es tanca mentre es repeteix, ja no compta com a oberta', async () => {
+      const w = { uid: '04A1B2C3D49999' };
+      await box2.post('/tpv/activations', { id: newId(), wristband: w }).expect(201);
+      await box2.post('/tpv/topups', { id: newId(), wristband: w, amountCents: 800, method: 'cash' }).expect(201);
+      const id = newId();
+      await refund(w, 800, 100, id, box2).expect(201);
+      const open2 = (await box2.get('/tpv/shift').expect(200)).body as CashShift;
+      const db = testSql();
+      try {
+        let pending!: Promise<{ body: { replayed: boolean; fromOpenShift: boolean } }>;
+        await db.begin(async (tx) => {
+          await tx`UPDATE cash_shifts SET closed_at = now(), declared_cash_cents = 0, expected_cash_cents = 0 WHERE id = ${open2.id}`;
+          pending = refund(w, 800, 100, id, box2).then((r) => r);
+          await new Promise((r) => setTimeout(r, 500));
+        });
+        expect((await pending).body).toMatchObject({ replayed: true, fromOpenShift: false });
+      } finally {
+        await db.end({ timeout: 5 });
+      }
+    });
+
     it('els saldos coincideixen amb la suma dels moviments', async () => {
       const db = testSql();
       try {

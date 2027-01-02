@@ -344,8 +344,15 @@ export class LedgerService {
       feeCents: input.feeCents,
     });
     const replay = async (tx: Tx): Promise<RefundResult> => {
-      const [original] = await tx.select({ shiftId: movements.shiftId }).from(movements).where(eq(movements.id, input.id)).limit(1);
-      return { ...(await this.replaySingle(tx, input.id, ctx)), fromOpenShift: !!ctx.shiftId && original!.shiftId === ctx.shiftId };
+      // El bloqueig espera un tancament en curs: no s'ha de lliurar res d'un calaix que ja s'ha comptat.
+      const [original] = await tx
+        .select({ shiftId: cashShifts.id, closedAt: cashShifts.closedAt })
+        .from(movements)
+        .innerJoin(cashShifts, eq(cashShifts.id, movements.shiftId))
+        .where(eq(movements.id, input.id))
+        .for('share', { of: cashShifts });
+      const fromOpenShift = original !== undefined && original.shiftId === ctx.shiftId && !original.closedAt;
+      return { ...(await this.replaySingle(tx, input.id, ctx)), fromOpenShift };
     };
 
     return this.idempotent(input.id, requestHash, replay, async (tx) => {
