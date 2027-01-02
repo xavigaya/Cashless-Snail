@@ -11,12 +11,11 @@ import { formatCode, formatEuros, type Balance, type CashShift, type OperatorSes
 import { ApiRequestError, newOperationId, type TpvApi } from '../api';
 import { BigButton, ErrorText, Header, NumberPad, ResultOverlay, Screen, styles as ui, type ResultState } from '../components';
 import { isStillUncertain, unconfirmedOperations, type BoxOfficeOperation } from '../attempts';
-import { errorResult, storageErrorResult, uncertainResult } from '../feedback';
+import { activationResult, discardErrorResult, errorResult, METHOD_LABELS, storageErrorResult, uncertainResult } from '../feedback';
 import { colors, sizes } from '../theme';
 import { WristbandReader } from '../WristbandReader';
 
 const QUICK_AMOUNTS = [500, 1000, 2000, 5000];
-const METHOD_LABELS = { cash: 'efectiu', card: 'targeta' } as const;
 
 type Current = { ref: WristbandRef; balance: Balance } | { ref: WristbandRef; balance: null };
 
@@ -30,7 +29,20 @@ type ShiftState =
 
 const time = (iso: string) => new Date(iso).toLocaleTimeString('ca-ES', { hour: '2-digit', minute: '2-digit' });
 
-export function BoxOfficeScreen({ api, context, session, onLogout }: { api: TpvApi; context: TerminalContext; session: OperatorSession; onLogout: () => void }) {
+export function BoxOfficeScreen({
+  api,
+  context,
+  session,
+  onLogout,
+  onPriceChanged,
+}: {
+  api: TpvApi;
+  context: TerminalContext;
+  session: OperatorSession;
+  onLogout: () => void;
+  /** El servidor ha cobrat un preu diferent del que tenim: cal tornar a llegir el context. */
+  onPriceChanged: () => void;
+}) {
   const [reading, setReading] = useState(false);
   const [current, setCurrent] = useState<Current | null>(null);
   const [amount, setAmount] = useState<number>(1000);
@@ -100,19 +112,29 @@ export function BoxOfficeScreen({ api, context, session, onLogout }: { api: TpvA
       return;
     }
     try {
-      const res =
-        op.kind === 'topup'
-          ? await api.topup(op.id, op.wristband, op.amountCents, op.method)
-          : await api.activate(op.id, op.wristband, op.method);
+      let balance: Balance;
+      let success: ResultState;
+      if (op.kind === 'topup') {
+        const res = await api.topup(op.id, op.wristband, op.amountCents, op.method);
+        balance = res.balance;
+        success = topupResult(op, balance, isRetry && res.replayed);
+      } else {
+        const res = await api.activate(op.id, op.wristband, op.method);
+        balance = res.balance;
+        const activation = activationResult(op, res.movements, isRetry && res.replayed);
+        success = activation.result;
+        if (activation.priceChanged) onPriceChanged();
+      }
       await unconfirmedOperations.remove(op.id);
       setUnconfirmed(null);
       setCustomDigits(null);
-      setCurrent({ ref: op.wristband, balance: res.balance });
-      setResult(successResult(op, res.balance, isRetry && res.replayed));
+      setCurrent({ ref: op.wristband, balance });
+      setResult(success);
     } catch (e) {
       const uncertain = isStillUncertain(e, isRetry);
-      if (!uncertain) await unconfirmedOperations.remove(op.id);
-      setUnconfirmed(uncertain ? op : null);
+      // Si no es pot esborrar, continua pendent: després d'un reinici reapareixeria igualment.
+      const settled = !uncertain && (await unconfirmedOperations.discard(op.id).then(() => true, () => false));
+      setUnconfirmed(settled ? null : op);
       setResult(uncertain ? uncertainResult(e) : errorResult(e, op.kind === 'topup' ? 'No s’ha pogut recarregar' : 'No s’ha pogut activar'));
       // El torn s'ha tancat (p. ex. des del backoffice): es torna a la pantalla de caixa.
       if (e instanceof ApiRequestError && e.error.code === 'SHIFT_NOT_OPEN') void loadShift();
@@ -121,13 +143,12 @@ export function BoxOfficeScreen({ api, context, session, onLogout }: { api: TpvA
     }
   }
 
-  function successResult(op: BoxOfficeOperation, balance: Balance, alreadyRecorded: boolean): ResultState {
-    const title = op.kind === 'topup' ? `+${formatEuros(op.amountCents)}` : 'Polsera activada';
+  function topupResult(op: BoxOfficeOperation, balance: Balance, alreadyRecorded: boolean): ResultState {
+    const title = `+${formatEuros(op.amountCents)}`;
     const charge = `${formatEuros(op.amountCents)} en ${METHOD_LABELS[op.method]}`;
     if (alreadyRecorded) {
       return { ok: true, title, detail: `Ja havia quedat registrada i no s’ha repetit. Cobra ${charge} només si encara no ho havies fet.` };
     }
-    if (op.kind === 'activate') return { ok: true, title, detail: `Cobra ${charge}` };
     const debt = current?.balance?.debtCents ?? 0;
     return {
       ok: true,
@@ -160,7 +181,10 @@ export function BoxOfficeScreen({ api, context, session, onLogout }: { api: TpvA
           style: 'destructive',
           onPress: () => {
             // Es torna a llegir el saldo, perquè es vegi si l'operació s'havia registrat.
-            void unconfirmedOperations.remove(op.id).then(() => onRead(op.wristband));
+            void unconfirmedOperations.discard(op.id).then(
+              () => onRead(op.wristband),
+              () => setResult(discardErrorResult()),
+            );
           },
         },
       ],

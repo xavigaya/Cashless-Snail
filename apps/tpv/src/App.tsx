@@ -97,6 +97,17 @@ export default function App() {
     void connect(state.api);
   };
 
+  /** Torna a llegir el context sense treure l'operador. Si falla, es continua amb el que hi havia. */
+  const refreshContext = async (api: TpvApi) => {
+    try {
+      const context = await api.context();
+      await saveContext(context);
+      setState((s) => (s.stage === 'paired' && s.api === api ? { ...s, context } : s));
+    } catch {
+      // El resultat de cada activació ja porta l'import correcte.
+    }
+  };
+
   const unpair = async () => {
     // Sense el token del terminal, les vendes pendents ja no es podrien enviar.
     await offlineQueue.load();
@@ -143,7 +154,13 @@ export default function App() {
       )}
 
       {state.stage === 'paired' && state.session && state.context.pointOfSale.kind === 'box_office' && (
-        <BoxOfficeScreen api={state.api} context={state.context} session={state.session} onLogout={logout} />
+        <BoxOfficeScreen
+          api={state.api}
+          context={state.context}
+          session={state.session}
+          onLogout={logout}
+          onPriceChanged={() => void refreshContext(state.api)}
+        />
       )}
 
       {state.stage === 'paired' && state.session && state.context.pointOfSale.kind !== 'box_office' && (

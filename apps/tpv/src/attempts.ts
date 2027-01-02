@@ -158,11 +158,24 @@ export class UnconfirmedOperations {
     });
   }
 
+  /** Treu una operació confirmada. */
   remove(id: string): Promise<void> {
     return this.mutate(async () => {
       this.items = this.items.filter((o) => o.id !== id);
       // Si no es pot esborrar, després d'un reinici es demanarà repetir-la, i el servidor no la duplicarà.
       await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(this.items)).catch(() => undefined);
+    });
+  }
+
+  /**
+   * Treu una operació que potser no s'ha registrat (descartada o rebutjada). Falla i la conserva si no es pot desar:
+   * si reaparegués després d'un reinici, repetir-la la registraria.
+   */
+  discard(id: string): Promise<void> {
+    return this.mutate(async () => {
+      const items = this.items.filter((o) => o.id !== id);
+      await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(items));
+      this.items = items;
     });
   }
 

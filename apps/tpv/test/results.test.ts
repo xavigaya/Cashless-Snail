@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import type { ErrorCode } from '@cashless/shared';
 import { ApiRequestError, TpvApi } from '../src/api';
 import { isStillUncertain, SaleAttempts, UnconfirmedOperations, type BoxOfficeOperation } from '../src/attempts';
-import { errorResult, uncertainResult } from '../src/feedback';
+import { activationResult, discardErrorResult, errorResult, uncertainResult } from '../src/feedback';
 import { offlineQueue } from '../src/offline';
 import { broken, data } from './stubs/async-storage';
 
@@ -80,6 +81,7 @@ test('un 401 només és incert si abans s’havia perdut un intent', async () =>
   assert.equal(isStillUncertain(await saleError(), false), true);
 });
 
+const rejected = (code: ErrorCode, statusCode = 422) => new ApiRequestError({ statusCode, code, message: 'x' });
 const apiError = (statusCode: number) => new ApiRequestError({ statusCode, code: 'INTERNAL_ERROR', message: 'x' });
 
 test('venda incerta: es conserva l’identificador per polsera, també si es prova amb una altra', () => {
@@ -106,7 +108,7 @@ test('venda incerta: no es pot repetir canviant entre NFC i codi', () => {
     assert.equal(attempts.needsSameReading(first!, 'cistella'), null);
     assert.equal(attempts.needsSameReading(second!, 'cistella'), first === ref ? 'nfc' : 'code');
     assert.equal(attempts.needsSameReading(second!, 'una altra'), null);
-    attempts.failed(first!, 'cistella', 'id', apiError(422));
+    attempts.failed(first!, 'cistella', 'id', rejected('INSUFFICIENT_BALANCE'));
     assert.equal(attempts.needsSameReading(second!, 'cistella'), null);
   }
 });
@@ -210,6 +212,112 @@ test('taquilla: si no es pot esborrar una operació confirmada, no falla i no bl
   }
   assert.equal(ops.has(OP_1), false);
   await ops.remove(OP_1);
+});
+
+test('taquilla: un descart que no es pot desar no es dona per fet', async () => {
+  const ops = new UnconfirmedOperations();
+  await ops.add(topup);
+  broken.write = true;
+  try {
+    await assert.rejects(ops.discard(OP_1));
+  } finally {
+    broken.write = false;
+  }
+  assert.deepEqual(ops.find(T1, ref, null), topup);
+  await ops.discard(OP_1);
+  assert.equal(ops.has(OP_1), false);
+  const restarted = new UnconfirmedOperations();
+  await restarted.load();
+  assert.equal(restarted.find(T1, ref, null), null);
+  assert.match(discardErrorResult().title, /No s’ha descartat/);
+  assert.equal(discardErrorResult().ok, false);
+});
+
+// El llibre els retorna després de mirar l'identificador: demostren que l'operació no estava registrada.
+const LEDGER_REJECTIONS: [ErrorCode, number][] = [
+  ['INSUFFICIENT_BALANCE', 422],
+  ['WRISTBAND_BLOCKED', 422],
+  ['WRISTBAND_NOT_FOUND', 404],
+  ['WRISTBAND_NOT_ACTIVATED', 422],
+  ['WRISTBAND_IN_DEBT', 422],
+  ['EVENT_NOT_ACTIVE', 422],
+  ['PRODUCT_UNAVAILABLE', 422],
+  ['MAX_BALANCE_EXCEEDED', 422],
+  ['ALREADY_ACTIVATED', 422],
+  ['SHIFT_NOT_OPEN', 422],
+];
+
+test('en repetir una operació incerta, un rebuig del llibre demostra que no estava registrada', () => {
+  for (const [code, status] of LEDGER_REJECTIONS) assert.equal(isStillUncertain(rejected(code, status), true), false, code);
+});
+
+test('en repetir una operació incerta, cap altre error no demostra que no estigués registrada', async () => {
+  const others: [ErrorCode, number][] = [['MOVEMENT_CONFLICT', 409], ['CONFLICT', 409], ['VALIDATION_ERROR', 422], ['FORBIDDEN_FOR_ROLE', 403], ['NOT_FOUND', 404]];
+  for (const [code, status] of others) assert.equal(isStillUncertain(rejected(code, status), true), true, code);
+  // Codi que aquesta versió de l'app no coneix.
+  assert.equal(isStillUncertain(rejected('CODI_NOU' as ErrorCode), true), true);
+  // Resposta que no és de la nostra API, encara que porti un codi conegut.
+  for (const status of [409, 422]) {
+    for (const reply of [async () => new Response('<html>', { status }), json(status, { code: 'INSUFFICIENT_BALANCE' })]) {
+      mockFetch(reply);
+      assert.equal(isStillUncertain(await saleError(), true), true, String(status));
+    }
+  }
+});
+
+test('venda incerta: un error que no ve del llibre conserva l’identificador i un rebuig el canvia', () => {
+  let n = 0;
+  const attempts = new SaleAttempts(() => `id-${++n}`);
+  const id = attempts.idFor(ref, 'cistella');
+  attempts.failed(ref, 'cistella', id, apiError(504));
+  for (const error of [apiError(422), apiError(409), rejected('MOVEMENT_CONFLICT', 409)]) {
+    assert.equal(attempts.failed(ref, 'cistella', id, error), true);
+    assert.equal(attempts.idFor(ref, 'cistella'), id);
+  }
+  assert.equal(attempts.failed(ref, 'cistella', id, rejected('INSUFFICIENT_BALANCE')), false);
+  assert.notEqual(attempts.idFor(ref, 'cistella'), id);
+});
+
+test('un identificador registrat amb altres dades demana no cobrar i avisar, no repetir', () => {
+  for (const result of [uncertainResult(rejected('MOVEMENT_CONFLICT', 409)), errorResult(rejected('MOVEMENT_CONFLICT', 409))]) {
+    assert.equal(result.ok, false);
+    assert.match(result.detail ?? '', /No tornis a cobrar/);
+    assert.match(result.detail ?? '', /responsable/);
+    assert.doesNotMatch(result.detail ?? '', /Repeteix/);
+  }
+});
+
+const activation: BoxOfficeOperation = { ...topup, kind: 'activate', amountCents: 300 };
+const fee = (amountCents: number) => ({ type: 'wristband_fee' as const, amountCents });
+const deposit = (amountCents: number) => ({ type: 'deposit' as const, amountCents });
+const euros = (text = '') => [...text.matchAll(/(\d+,\d\d)/g)].map((m) => m[1]);
+
+test('activació: es cobra el preu i la fiança que ha registrat el servidor', () => {
+  const { result, priceChanged } = activationResult(activation, [fee(200), deposit(100)], false);
+  assert.equal(priceChanged, false);
+  assert.equal(result.ok, true);
+  assert.ok(!result.warn);
+  assert.deepEqual(euros(result.detail), ['3,00']);
+});
+
+test('activació: si el preu ha canviat, es cobra el nou i s’avisa', () => {
+  const { result, priceChanged } = activationResult(activation, [fee(400), deposit(100)], false);
+  assert.equal(priceChanged, true);
+  assert.equal(result.ok, true);
+  assert.equal(result.warn, true);
+  assert.match(result.detail ?? '', /^Cobra 5,00/);
+  assert.deepEqual(euros(result.detail), ['5,00', '3,00', '5,00']);
+});
+
+test('activació repetida que ja constava: l’import registrat, només si no s’havia cobrat', () => {
+  const same = activationResult(activation, [fee(300)], true);
+  assert.equal(same.priceChanged, false);
+  assert.deepEqual(euros(same.result.detail), ['3,00']);
+  assert.match(same.result.detail ?? '', /només si encara no/);
+  // L'app ja tenia el preu antic quan es va registrar.
+  const changed = activationResult(activation, [fee(500)], true);
+  assert.equal(changed.priceChanged, true);
+  assert.match(changed.result.detail ?? '', /Cobra 5,00.*només si encara no/);
 });
 
 test('una venda pendent no es dona per rebutjada si el proveïdor respon 503 en JSON', async () => {
