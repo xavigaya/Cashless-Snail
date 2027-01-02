@@ -57,6 +57,10 @@ export interface EventSummary {
   maxBalanceCents: number;
   /** Import màxim per venda sense connexió (0 = desactivat). */
   offlineSaleLimitCents: number;
+  /** Període de devolució del saldo; null = no hi ha devolucions. */
+  refundsFrom: string | null;
+  refundsUntil: string | null;
+  refundFeeCents: number;
 }
 
 export interface Vendor {
@@ -172,6 +176,19 @@ export interface OperationResult {
   replayed: boolean;
 }
 
+/** Què es retornaria ara d'una polsera: saldo pagat, cost de gestió i efectiu a lliurar. */
+export interface RefundQuote {
+  balance: Balance;
+  paidCents: number;
+  feeCents: number;
+  amountCents: number;
+}
+
+export interface RefundResult extends OperationResult {
+  /** Si compta en la caixa que l'operador té oberta ara. En una repetició, aquella caixa ja pot estar tancada. */
+  fromOpenShift: boolean;
+}
+
 export interface ActivationResult {
   movements: Movement[];
   balance: Balance;
@@ -203,7 +220,10 @@ export interface EventTotals {
   salesCents: number;
   salesCount: number;
   voidsCents: number;
+  /** Efectiu retornat, net d'anul·lacions. */
   refundsCents: number;
+  /** Costos de gestió cobrats en les devolucions. */
+  refundFeesCents: number;
   wristbandFeesCents: number;
   depositsHeldCents: number;
   paidBalanceOutstandingCents: number;

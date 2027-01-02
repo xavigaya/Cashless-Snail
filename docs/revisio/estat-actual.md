@@ -60,9 +60,9 @@ M1 i M2 estan corregides a `main` i provades en un Android amb polseres; cada m�
 | --- | --- | --- | --- | --- |
 | M1 | Alta | Després d'un error 5xx, el TPV canvia l'identificador: si l'operació ja s'havia registrat, repetir-la la pot duplicar | Canvi d'identificador **V**; duplicat **I** · `SellScreen.tsx`, `BoxOfficeScreen.tsx` | `reintents-segurs-errors-servidor` |
 | M2 | Alta | Amb un error 502, 503 o 504 no s'activa la venda sense connexió | **V**, simulat amb el client del TPV | `reintents-segurs-errors-servidor` |
-| M3 | Alta | No es pot retornar saldo ni fiança, ni donar saldo promocional: els tipus de moviment existeixen, però cap ruta els crea | **V** · `enums.ts`, `routes/` | P3, P4 |
+| M3 | Alta | No es pot retornar la fiança ni donar saldo promocional: els tipus de moviment existeixen, però cap ruta els crea. Corregit en part: el saldo pagat es retorna a la taquilla (`devolucio-del-saldo`) | **V** · `enums.ts`, `routes/` | P3, P4 |
 | M4 | Alta | El desplegament i les migracions no esperen les proves | **V** · `supabase.yml` | `desplegament-despres-de-proves` |
-| M5 | Alta | Sense còpies automàtiques ni restauració assajada | **V** · `docs/supabase.md` | `copia-i-restauracio` |
+| M5 | Alta | Sense còpies automàtiques. Corregit en part: les còpies són manuals, xifrades i comprovades, i la restauració s'ha assajat el 2027-01-02 | **V** · `docs/supabase.md` | `copia-i-restauracio` |
 | M6 | Mitjana | El backoffice publicat no pot esborrar res: el CORS no permet `DELETE` | **V**, petició prèvia executada | `esborrar-des-del-backoffice-publicat` |
 | M7 | Mitjana | Fins a uns 32 segons d'espera abans de cobrar sense connexió, a cada venda | **V** pel codi · `api.ts` | `pas-rapid-a-sense-connexio` |
 | M8 | Mitjana | Una polsera llegida per NFC i pel codi imprès pot quedar com dues polseres amb saldos separats, si no s'han importat junts l'UID i el codi | **V** pel codi · `findOrCreateWristband` | P1, P2 |

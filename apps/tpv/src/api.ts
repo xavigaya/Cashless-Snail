@@ -16,6 +16,8 @@ import type {
   OperatorSession,
   PairResult,
   Product,
+  RefundQuote,
+  RefundResult,
   TerminalContext,
   WristbandRef,
 } from '@cashless/shared';
@@ -43,6 +45,9 @@ const LEDGER_REJECTIONS: ReadonlySet<ErrorCode> = new Set<ErrorCode>([
   'MAX_BALANCE_EXCEEDED',
   'ALREADY_ACTIVATED',
   'SHIFT_NOT_OPEN',
+  'REFUNDS_NOT_OPEN',
+  'NOTHING_TO_REFUND',
+  'REFUND_CHANGED',
 ]);
 
 export class ApiRequestError extends Error {
@@ -153,6 +158,15 @@ export class TpvApi {
 
   topup(id: string, wristband: WristbandRef, amountCents: number, method: 'cash' | 'card') {
     return this.request<OperationResult>('POST', '/tpv/topups', { id, wristband, amountCents, method, clientCreatedAt: new Date().toISOString() }, true);
+  }
+
+  /** Què es retornaria ara, perquè la persona ho accepti abans. */
+  refundQuote(ref: WristbandRef) {
+    return this.request<RefundQuote>('GET', `/tpv/refund-quote?${query(ref)}`);
+  }
+
+  refund(id: string, wristband: WristbandRef, paidCents: number, feeCents: number) {
+    return this.request<RefundResult>('POST', '/tpv/refunds', { id, wristband, paidCents, feeCents, clientCreatedAt: new Date().toISOString() }, true);
   }
 
   activate(id: string, wristband: WristbandRef, method: 'cash' | 'card') {

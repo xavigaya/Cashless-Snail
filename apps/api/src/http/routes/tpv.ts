@@ -12,6 +12,7 @@ import {
   openShiftSchema,
   operatorLoginSchema,
   pairTerminalSchema,
+  refundSchema,
   saleSchema,
   topupSchema,
   voidSchema,
@@ -230,6 +231,22 @@ export function tpvRoutes(deps: AppDeps) {
     if (terminal.posKind !== 'box_office') throw forbidden('Les polseres s’activen a la taquilla');
     assertOperatorRole(operator.role, BOX_OFFICE_ROLES);
     return c.json(await ledger.activate(await cashContext(terminal, operator), body), 201);
+  });
+
+  /** Què es retornaria d'aquesta polsera, perquè la persona ho accepti abans. */
+  app.get('/tpv/refund-quote', requireTerminal, requireOperator, async (c) => {
+    const terminal = c.get('terminal');
+    assertBoxOffice(terminal, c.get('operator'));
+    const ref = parseInput(wristbandRefSchema, c.req.query());
+    return c.json(await ledger.refundQuote((await operationContext(terminal, null)).event, ref));
+  });
+
+  app.post('/tpv/refunds', requireTerminal, requireOperator, async (c) => {
+    const terminal = c.get('terminal');
+    const operator = c.get('operator');
+    const body = parseInput(refundSchema, await readJson(c));
+    assertBoxOffice(terminal, operator);
+    return c.json(await ledger.refund(await cashContext(terminal, operator), body), 201);
   });
 
   app.post('/tpv/voids', requireTerminal, requireOperator, async (c) => {

@@ -5,6 +5,7 @@ import {
   closeShiftSchema,
   createAdminUserSchema,
   MOVEMENT_TYPES,
+  refundPeriodError,
   updateEventSchema,
   voidSchema,
   wristbandRefSchema,
@@ -57,6 +58,11 @@ export function eventRoutes(deps: AppDeps) {
     const startsAt = body.startsAt ?? event.startsAt;
     const endsAt = body.endsAt ?? event.endsAt;
     if (endsAt <= startsAt) throw badRequest('La data de final ha de ser posterior a la d’inici');
+    const periodError = refundPeriodError(
+      body.refundsFrom === undefined ? event.refundsFrom : body.refundsFrom,
+      body.refundsUntil === undefined ? event.refundsUntil : body.refundsUntil,
+    );
+    if (periodError) throw badRequest(periodError);
     const [row] = await db
       .update(events)
       .set({ ...body, updatedAt: new Date() })
@@ -89,7 +95,7 @@ export function eventRoutes(deps: AppDeps) {
     return c.json(await listMovements(db, and(...filters)!, { limit: query.limit, cursor: query.cursor }));
   });
 
-  /** Anul·lació des del backoffice: vendes i recàrregues. */
+  /** Anul·lació des del backoffice: vendes, recàrregues i devolucions. */
   app.post('/events/:eventId/voids', requireAdmin, async (c) => {
     const admin = c.get('admin');
     const id = eventId(c);
@@ -98,7 +104,7 @@ export function eventRoutes(deps: AppDeps) {
     const result = await ledger.void(
       { event, pointOfSaleId: null, vendorId: null, terminalId: null, operatorId: null, adminUserId: admin.id },
       body,
-      { allowedTypes: ['sale', 'topup'] },
+      { allowedTypes: ['sale', 'topup', 'refund'] },
     );
     if (!result.replayed) {
       await access.audit(db, admin, { eventId: id, action: 'movement.void', targetType: 'movement', targetId: body.movementId, data: { reason: body.reason } });
@@ -182,6 +188,7 @@ export function eventRoutes(deps: AppDeps) {
       salesCount: 0,
       voidsCents: 0,
       refundsCents: 0,
+      refundFeesCents: 0,
       wristbandFeesCents: 0,
       depositsHeldCents: 0,
       paidBalanceOutstandingCents: 0,
@@ -218,10 +225,14 @@ export function eventRoutes(deps: AppDeps) {
           } else if (row.orig_type === 'topup') {
             totals.topupsCents -= row.amount;
             if (method in totals.topupsByMethod) totals.topupsByMethod[method] -= row.amount;
+          } else if (row.orig_type === 'refund') {
+            totals.refundsCents -= row.amount;
+            totals.refundFeesCents -= row.paid - row.amount;
           }
           break;
         case 'refund':
           totals.refundsCents += row.amount;
+          totals.refundFeesCents += -row.paid - row.amount;
           break;
         case 'wristband_fee':
           totals.wristbandFeesCents += row.amount;

@@ -132,6 +132,8 @@ export interface ResultState {
   ok: boolean;
   /** Correcte però amb avís (p. ex. cobrat sense connexió): fons taronja. */
   warn?: boolean;
+  /** No es tanca sol: porta un import que l'operador ha de llegir abans de lliurar diners. */
+  stays?: boolean;
   title: string;
   detail?: string;
 }

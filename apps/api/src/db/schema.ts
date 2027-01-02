@@ -53,6 +53,10 @@ export const events = pgTable('events', {
   maxBalanceCents: integer('max_balance_cents').notNull().default(50000),
   /** Import màxim per venda sense connexió; 0 = no es pot vendre sense connexió (migració 0005). */
   offlineSaleLimitCents: integer('offline_sale_limit_cents').notNull().default(2000),
+  /** Període i cost de les devolucions; sense dates, no n'hi ha (migració 0006). */
+  refundsFrom: tstz('refunds_from'),
+  refundsUntil: tstz('refunds_until'),
+  refundFeeCents: integer('refund_fee_cents').notNull().default(0),
   createdAt: createdAt(),
   updatedAt: tstz('updated_at').notNull().defaultNow(),
 });
