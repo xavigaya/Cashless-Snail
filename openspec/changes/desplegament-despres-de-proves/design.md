@@ -23,3 +23,5 @@ Repositori públic a GitHub, amb Supabase gratuït i GitHub Pages. Una sola pers
 - [Les proves es passen més d’una vegada per commit] → un parell de minuts, sense cost en un repositori públic.
 - [Qui pot escriure al repositori pot canviar els workflows o saltar-se l’aprovació com a administrador] → avui només hi té accés la persona propietària. Si s’hi afegeix algú, cal passar els secrets a l’entorn `supabase`.
 - [Per tornar a una versió anterior no n’hi ha prou de repetir un desplegament antic] → cal desfer el canvi a `main` i aprovar-lo.
+- [Sense cua al backoffice, dues publicacions aprovades es podrien encavalcar] → acceptat: publicar dura uns segons, i una versió més nova ha de passar abans les proves, que duren més d’un minut. Una cua demanaria una segona aprovació, perquè GitHub Pages exigeix l’entorn a la tasca que publica.
+- [El backoffice pendent porta l’adreça de Supabase de quan es va compilar] → acceptat i documentat: si es canvia de projecte, cal rebutjar els pendents i tornar a iniciar el workflow.

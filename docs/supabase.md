@@ -101,6 +101,7 @@ Quan les proves han passat, GitHub t’avisa. A la pestanya **Actions**, obre l�
 - **Si n’hi ha diversos de pendents**, aprova només el més nou. Els antics s’aturen sols si els aproves.
 - **Si una aprovació caduca** (al cap de 30 dies), torna a iniciar el workflow amb *Run workflow* des de `main`.
 - **Si un desplegament falla**, repeteix-lo amb **Re-run all jobs** i torna a aprovar-lo. Amb *Re-run failed jobs*, l’API no es desplega (la tasca surt com a *skipped*), perquè l’aprovació anterior no es reaprofita.
+- **Si canvies `SUPABASE_PROJECT_REF`**, rebutja els desplegaments pendents del backoffice i torna a iniciar el workflow: els pendents porten l’adreça antiga.
 - **Per tornar a una versió anterior**, desfés el canvi a `main` i aprova’n el desplegament. Repetir una execució antiga no funciona, i les migracions ja aplicades no es desfan.
 
 Obre `https://<usuari>.github.io/Cashless-Snail/` (per exemple, https://xavigaya.github.io/Cashless-Snail/) i entra amb el correu i la contrasenya de `BOOTSTRAP_ADMIN_EMAIL` i `BOOTSTRAP_ADMIN_PASSWORD`.
