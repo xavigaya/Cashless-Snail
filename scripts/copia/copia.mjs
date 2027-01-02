@@ -14,7 +14,6 @@ import { appendFileSync, constants, copyFileSync, existsSync, mkdirSync, mkdtemp
 import { createServer } from 'node:net';
 import { devNull, homedir, tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
-import { createInterface } from 'node:readline/promises';
 import { fileURLToPath } from 'node:url';
 
 const ARREL = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -255,7 +254,7 @@ export async function restaura(fitxer, clau, connexio) {
   // El bolcat no porta permisos: a Supabase, les taules noves neixen obertes als rols públics.
   const tancament = `${readFileSync(join(ARREL, 'apps/api/migrations/0003_tancar_api_publica.sql'), 'utf8')}
 REVOKE EXECUTE ON ALL FUNCTIONS IN SCHEMA public FROM PUBLIC;
-ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC;\n`;
+ALTER DEFAULT PRIVILEGES REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC;\n`; // Sense «IN SCHEMA»: aquest permís és global i per esquema no es pot retirar.
   await aboca(bolcat, connexio, tancament);
   return avalua(original, connexio);
 }
@@ -264,6 +263,13 @@ ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE EXECUTE ON FUNCTIONS FROM PUBLI
 
 const engegats = new Set();
 process.on('exit', () => engegats.forEach((atura) => atura()));
+
+/** Ctrl+C, tancar la finestra o una ordre d'acabar: també cal esborrar les dades temporals. */
+export function netejaEnInterrompre() {
+  for (const [senyal, codi] of [['SIGINT', 130], ['SIGTERM', 143], ['SIGHUP', 129], ['SIGBREAK', 149]]) {
+    if (senyal !== 'SIGBREAK' || process.platform === 'win32') process.on(senyal, () => process.exit(codi));
+  }
+}
 
 const portLliure = () =>
   new Promise((resol, rebutja) => {
@@ -299,6 +305,7 @@ export async function servidorTemporal() {
     const connexio = { host: '127.0.0.1', port, usuari: 'postgres', base: 'postgres', contrasenya };
     return {
       connexio,
+      dir,
       atura,
       async crea(nom, plantilla) {
         await sql(connexio, `CREATE DATABASE "${nom}" TEMPLATE "${plantilla ?? 'template0'}"`);
@@ -336,15 +343,6 @@ export function rebutjaRepositori(carpeta) {
 /** Copia un fitxer, però falla si la destinació ja existeix. */
 export const desaSenseSubstituir = (de, a) => copyFileSync(de, a, constants.COPYFILE_EXCL);
 
-async function pregunta(text) {
-  const rl = createInterface({ input: process.stdin, output: process.stdout });
-  try {
-    return (await rl.question(text)).trim();
-  } finally {
-    rl.close();
-  }
-}
-
 /** Llegeix una contrasenya sense mostrar-la. */
 function preguntaSecret(text) {
   return new Promise((resol, rebutja) => {
@@ -371,12 +369,12 @@ function preguntaSecret(text) {
 
 async function demanaConnexio(fitxer) {
   let connexio = fitxer && existsSync(fitxer) ? JSON.parse(readFileSync(fitxer, 'utf8')) : null;
-  if (connexio) console.log(`Base de dades: ${connexio.usuari} a ${connexio.host}`);
-  else {
+  if (!connexio) {
     console.log('A Supabase: Connect → Session pooler. Enganxa la cadena tal com surt, amb [YOUR-PASSWORD].');
-    connexio = llegeixCadena(await pregunta('Cadena de connexió: '));
+    connexio = llegeixCadena(await preguntaSecret('Cadena de connexió (no es veurà, per si porta la contrasenya): '));
     if (fitxer) writeFileSync(fitxer, JSON.stringify(connexio, null, 2));
   }
+  console.log(`Base de dades: ${connexio.usuari} a ${connexio.host}`);
   return { ...connexio, contrasenya: await preguntaSecret('Contrasenya de la base de dades (no es veurà): ') };
 }
 
@@ -454,7 +452,7 @@ async function principal([ordre, ...args]) {
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  process.on('SIGINT', () => process.exit(130));
+  netejaEnInterrompre();
   principal(process.argv.slice(2)).catch((error) => {
     console.error(`\n${error.message}`);
     process.exitCode = 1;

@@ -1,11 +1,11 @@
 // Còpia i restauració amb bases de dades reals i temporals. Cal PostgreSQL (initdb, pg_dump…): vegeu carpetaEines.
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { execFileSync, spawn } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { after, before, test } from 'node:test';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { compara, comprova, copia, desxifra, empremta, desaSenseSubstituir, llegeixCadena, restaura, rebutjaRepositori, sql, servidorTemporal, xifra } from './copia.mjs';
 
 const ARREL = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -127,6 +127,9 @@ test('restaura en una base de dades nova, i hi manté les proteccions', async ()
   assert.equal(await sql(nova, `SELECT count(*) FROM pg_tables WHERE schemaname = 'public' AND NOT rowsecurity`), '0');
   assert.equal(await sql(nova, `SELECT count(*) FROM information_schema.role_table_grants WHERE grantee IN ('anon', 'authenticated', 'PUBLIC') AND table_schema = 'public'`), '0');
   assert.equal(await sql(nova, `SELECT has_function_privilege('anon', 'public.movements_immutable()', 'EXECUTE')`), 'f');
+  // També les funcions que es creïn més endavant.
+  await sql(nova, `CREATE FUNCTION public.futura() RETURNS int LANGUAGE sql AS 'SELECT 1'`);
+  assert.equal(await sql(nova, `SELECT has_function_privilege('anon', 'public.futura()', 'EXECUTE')`), 'f');
   await assert.rejects(sql(nova, `DELETE FROM movements`), /immutables/);
   // Les seqüències continuen on eren: un registre nou no xoca amb els antics.
   await sql(nova, `INSERT INTO audit_log (actor_type, action) VALUES ('system', 'nova')`);
@@ -164,6 +167,21 @@ test('no substitueix mai una còpia anterior', () => {
     assert.equal(readFileSync(join(dir, 'b'), 'utf8'), 'antiga');
   } finally {
     rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// A Windows, Node no pot enviar aquests senyals a un altre procés: es prova a la CI.
+test('si s’interromp, no deixa el servidor engegat ni les dades al disc', { skip: process.platform === 'win32' }, async () => {
+  for (const senyal of ['SIGTERM', 'SIGHUP', 'SIGINT']) {
+    const codi = `import { netejaEnInterrompre, servidorTemporal } from ${JSON.stringify(pathToFileURL(join(ARREL, 'scripts/copia/copia.mjs')).href)};
+      netejaEnInterrompre(); const s = await servidorTemporal(); console.log(s.dir); setInterval(() => {}, 1000);`;
+    const fill = spawn(process.execPath, ['--input-type=module', '-e', codi], { stdio: ['ignore', 'pipe', 'inherit'] });
+    const dir = String(await new Promise((r) => fill.stdout.once('data', r))).trim();
+    const pid = Number(readFileSync(join(dir, 'dades', 'postmaster.pid'), 'utf8').split('\n')[0]);
+    fill.kill(senyal);
+    await new Promise((r) => fill.once('close', r));
+    assert.equal(existsSync(dir), false, senyal);
+    assert.throws(() => process.kill(pid, 0), /ESRCH/, senyal);
   }
 });
 

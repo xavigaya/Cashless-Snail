@@ -141,7 +141,7 @@ En una finestra de PowerShell, dins de la carpeta del repositori i amb l’USB c
 node scripts/copia/copia.mjs fes --segona E:\
 ```
 
-- **La primera vegada demana la cadena de connexió.** A Supabase, **Connect → Session pooler**: enganxa-la tal com surt, amb `[YOUR-PASSWORD]`. Es desa sense la contrasenya.
+- **La primera vegada demana la cadena de connexió.** A Supabase, **Connect → Session pooler**: enganxa-la tal com surt, amb `[YOUR-PASSWORD]`, i prem Retorn encara que no es vegi res. Es desa sense la contrasenya.
 - **Cada vegada demana la contrasenya de la base de dades i la clau de xifratge.** No es veuen ni es desen enlloc.
 - **Sense la clau, la còpia no es pot recuperar.** Guarda-la en un gestor de contrasenyes, i que la tingui també l’altra persona responsable. No la desis al mateix USB.
 
