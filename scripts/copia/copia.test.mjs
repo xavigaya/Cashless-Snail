@@ -77,27 +77,27 @@ test('avisa si un saldo no és la suma dels seus moviments', async () => {
   const dolenta = await servidor.crea('dolenta', 'origen');
   await sql(dolenta, `UPDATE wallets SET paid_cents = 900`);
   const fitxer = await copia(dolenta, CLAU);
-  const resultat = await comprova(fitxer, CLAU);
+  const resultat = await comprova(fitxer, CLAU, { servidor });
   assert.equal(resultat.saldosQueNoQuadren, 1);
   assert.equal(resultat.correcta, false);
   // No es restaura si no es demana expressament, i la base de dades nova queda buida per a una còpia bona.
   const nova = await servidor.crea('incoherent');
-  await assert.rejects(restaura(fitxer, CLAU, nova), /No s’ha restaurat res/);
+  await assert.rejects(restaura(fitxer, CLAU, nova, { servidor }), /No s’ha restaurat res/);
   assert.equal(await sql(nova, `SELECT count(*) FROM pg_tables WHERE schemaname = 'public'`), '0');
-  const forcada = await restaura(fitxer, CLAU, nova, { acceptaSaldos: true });
+  const forcada = await restaura(fitxer, CLAU, nova, { acceptaSaldos: true, servidor });
   assert.deepEqual([forcada.diferencies, forcada.saldosQueNoQuadren], [[], 1]);
 });
 
 test('no dona per bona una còpia on els moviments es poden modificar, encara que l’original ja fos així', async () => {
   const oberta = await servidor.crea('modificable', 'origen');
   await sql(oberta, `ALTER TABLE movements DISABLE TRIGGER movements_no_update`);
-  const resultat = await comprova(await copia(oberta, CLAU), CLAU);
+  const resultat = await comprova(await copia(oberta, CLAU), CLAU, { servidor });
   assert.match(resultat.diferencies.join(), /es poden modificar/);
   assert.equal(resultat.correcta, false);
   // El disparador hi és i està actiu, però ja no impedeix res.
   for (const cos of ['BEGIN RETURN coalesce(NEW, OLD); END', `BEGIN IF TG_OP = 'DELETE' THEN RETURN OLD; END IF; RAISE EXCEPTION 'immutable'; END`]) {
     await sql(oberta, `ALTER TABLE movements ENABLE TRIGGER movements_no_update; CREATE OR REPLACE FUNCTION movements_immutable() RETURNS trigger LANGUAGE plpgsql AS $f$ ${cos} $f$;`);
-    assert.match((await comprova(await copia(oberta, CLAU), CLAU)).diferencies.join(), /es poden modificar/, cos);
+    assert.match((await comprova(await copia(oberta, CLAU), CLAU, { servidor })).diferencies.join(), /es poden modificar/, cos);
   }
 });
 
@@ -106,7 +106,7 @@ test('si a l’original li faltava la seguretat per files, la restauració la hi
   await sql(sense, `ALTER TABLE products DISABLE ROW LEVEL SECURITY`);
   const fitxer = await copia(sense, CLAU);
   const nova = await servidor.crea('amb_rls');
-  assert.equal((await restaura(fitxer, CLAU, nova)).correcta, true);
+  assert.equal((await restaura(fitxer, CLAU, nova, { servidor })).correcta, true);
   assert.equal(await sql(nova, `SELECT count(*) FROM pg_tables WHERE schemaname = 'public' AND NOT rowsecurity`), '0');
 });
 
@@ -126,7 +126,7 @@ test('una venda feta durant la còpia no hi entra a mitges', async () => {
       sql(viva, `INSERT INTO movements (id, event_id, organization_id, type, payment_method, amount_cents, request_hash) VALUES ('${id(7)}', '${id(2)}', '${id(1)}', 'sale', 'wallet', 200, 'c')`),
   });
   assert.equal((await empremta(viva)).taules.movements.files, 3);
-  const resultat = await comprova(fitxer, CLAU);
+  const resultat = await comprova(fitxer, CLAU, { servidor });
   assert.equal(resultat.moviments, 2);
   assert.equal(resultat.correcta, true);
 });
@@ -135,9 +135,9 @@ test('un comptador que avança durant la còpia no la invalida, i un d’endarre
   const viva = await servidor.crea('comptadors', 'origen');
   // Els comptadors no formen part de la instantània: una venda simultània els mou.
   const bona = await copia(viva, CLAU, { despresDeBolcar: () => sql(viva, `INSERT INTO audit_log (actor_type, action) VALUES ('system', 'simultània')`) });
-  assert.equal((await comprova(bona, CLAU)).correcta, true);
+  assert.equal((await comprova(bona, CLAU, { servidor })).correcta, true);
   await sql(viva, `SELECT setval('audit_log_id_seq', 1, true)`);
-  const resultat = await comprova(await copia(viva, CLAU), CLAU);
+  const resultat = await comprova(await copia(viva, CLAU), CLAU, { servidor });
   assert.match(resultat.diferencies.join(), /audit_log_id_seq/);
   assert.equal(resultat.correcta, false);
 });
@@ -160,7 +160,7 @@ test('restaura en una base de dades nova, i hi manté les proteccions', async ()
   const nova = await servidor.crea('nova');
   // Com a Supabase: els objectes nous neixen oberts als rols públics.
   await sql(nova, `GRANT USAGE ON SCHEMA public TO anon, authenticated; ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON TABLES TO anon, authenticated; ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON FUNCTIONS TO anon, authenticated;`);
-  const resultat = await restaura(bona, CLAU, nova);
+  const resultat = await restaura(bona, CLAU, nova, { servidor });
   assert.equal(resultat.correcta, true);
   assert.equal(await sql(nova, `SELECT count(*) FROM pg_tables WHERE schemaname = 'public' AND NOT rowsecurity`), '0');
   assert.equal(await sql(nova, `SELECT count(*) FROM information_schema.role_table_grants WHERE grantee IN ('anon', 'authenticated', 'PUBLIC') AND table_schema = 'public'`), '0');
@@ -175,14 +175,14 @@ test('restaura en una base de dades nova, i hi manté les proteccions', async ()
 
 test('no restaura mai sobre una base de dades que ja té taules', async () => {
   const abans = await empremta(origen);
-  await assert.rejects(restaura(bona, CLAU, origen), /ja té taules/);
+  await assert.rejects(restaura(bona, CLAU, origen, { servidor }), /ja té taules/);
   assert.deepEqual(await empremta(origen), abans);
 });
 
 test('una restauració que falla no deixa res a mitges', async () => {
   const nova = await servidor.crea('fallida');
   await sql(nova, `CREATE FUNCTION public.movements_immutable() RETURNS trigger LANGUAGE plpgsql AS 'BEGIN RETURN NULL; END'`);
-  await assert.rejects(restaura(bona, CLAU, nova));
+  await assert.rejects(restaura(bona, CLAU, nova, { servidor }));
   assert.equal(await sql(nova, `SELECT count(*) FROM pg_tables WHERE schemaname = 'public'`), '0');
 });
 
@@ -190,10 +190,10 @@ test('si no es pot tancar l’accés públic, no queda cap taula restaurada', as
   const nova = await servidor.crea('oberta');
   await sql(nova, `CREATE SCHEMA control; CREATE FUNCTION control.falla() RETURNS event_trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'tall simulat'; END $$;
     CREATE EVENT TRIGGER talla ON ddl_command_start WHEN TAG IN ('REVOKE') EXECUTE FUNCTION control.falla();`);
-  await assert.rejects(restaura(bona, CLAU, nova), /tall simulat/);
+  await assert.rejects(restaura(bona, CLAU, nova, { servidor }), /tall simulat/);
   assert.equal(await sql(nova, `SELECT count(*) FROM pg_tables WHERE schemaname = 'public'`), '0');
   await sql(nova, `DROP EVENT TRIGGER talla`);
-  assert.equal((await restaura(bona, CLAU, nova)).correcta, true);
+  assert.equal((await restaura(bona, CLAU, nova, { servidor })).correcta, true);
 });
 
 test('no substitueix mai una còpia anterior', () => {
@@ -252,7 +252,7 @@ test('no desa còpies dins de cap repositori', () => {
 });
 
 test('el repositori no conté cap còpia', () => {
-  const fitxers = execFileSync('git', ['ls-files'], { cwd: ARREL, encoding: 'utf8' }).split('\n');
+  const fitxers = execFileSync('git', ['ls-files', '-z'], { cwd: ARREL, encoding: 'utf8' }).split('\0'); // -z: noms amb accents, sense cometes
   assert.ok(fitxers.length > 50);
   assert.deepEqual(fitxers.filter((f) => /\.(copia|dump|backup|bak|pgdump|sql\.gz)$/i.test(f)), []);
 });

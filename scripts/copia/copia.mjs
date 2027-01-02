@@ -268,16 +268,16 @@ async function aboca(bolcat, connexio, tancament = '') {
   }
 }
 
-/** Comprova una còpia restaurant-la en un PostgreSQL temporal d'aquest ordinador. */
-export async function comprova(fitxer, clau) {
+/** Comprova una còpia restaurant-la en un PostgreSQL temporal d'aquest ordinador. `servidor`: n'aprofita un que ja està engegat. */
+export async function comprova(fitxer, clau, { servidor: engegat } = {}) {
   const { original, bolcat } = obre(fitxer, clau);
-  const servidor = await servidorTemporal();
+  const servidor = engegat ?? (await servidorTemporal());
   try {
-    const connexio = await servidor.crea('comprovacio');
+    const connexio = await servidor.crea(`comprovacio_${randomBytes(6).toString('hex')}`);
     await aboca(bolcat, connexio);
     return await avalua(original, connexio);
   } finally {
-    servidor.atura();
+    if (!engegat) servidor.atura();
   }
 }
 
@@ -285,8 +285,8 @@ export async function comprova(fitxer, clau) {
  * Restaura una còpia en una base de dades nova i en torna a tancar l'accés públic. Abans la comprova en aquest
  * ordinador: si no és bona, la base de dades nova no es toca. `acceptaSaldos`: l'original ja tenia saldos que no quadraven.
  */
-export async function restaura(fitxer, clau, connexio, { acceptaSaldos = false } = {}) {
-  const previa = await comprova(fitxer, clau);
+export async function restaura(fitxer, clau, connexio, { acceptaSaldos = false, servidor } = {}) {
+  const previa = await comprova(fitxer, clau, { servidor });
   if (previa.diferencies.length > 0) throw new Error(`La còpia no és bona (${previa.diferencies.join('; ')}). No s’ha restaurat res.`);
   if (previa.saldosQueNoQuadren > 0 && !acceptaSaldos) {
     throw new Error(`En aquesta còpia, ${previa.saldosQueNoQuadren} saldos no són la suma dels seus moviments. No s’ha restaurat res. Prova-ho amb una còpia anterior o, si no n’hi ha cap de bona, torna-hi amb --accepta-saldos.`);
@@ -495,7 +495,12 @@ async function principal([ordre, ...args]) {
   console.log('Es restaurarà en una base de dades NOVA i buida, mai a la de producció.');
   const connexio = await demanaConnexio();
   console.log('Comprovant la còpia i restaurant-la…');
-  mostra(await restaura(fitxer, clau, connexio, opcions));
+  const resultat = await restaura(fitxer, clau, connexio, opcions);
+  if (resultat.diferencies.length === 0 && resultat.saldosQueNoQuadren > 0) {
+    console.log(`RESTAURADA AMB AVISOS: les dades són idèntiques a la còpia, però ${resultat.saldosQueNoQuadren} saldos ja no quadraven amb els seus moviments. No cal tornar-la a restaurar; revisa aquests saldos abans d’obrir.`);
+    return;
+  }
+  mostra(resultat);
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
