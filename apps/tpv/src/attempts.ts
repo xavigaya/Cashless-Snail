@@ -74,6 +74,11 @@ export class SaleAttempts {
 /** Anul·lacions sense confirmar, per venda: identificador de l'operació i venda que s'anul·la. */
 export type UncertainVoids<T> = Map<string, { id: string; sale: T }>;
 
+/** Oblida les anul·lacions que el servidor ja mostra com a fetes. */
+export function settleVoids<T>(recent: { id: string; voidedByMovementId: string | null }[], uncertain: UncertainVoids<T>): void {
+  for (const m of recent) if (m.voidedByMovementId) uncertain.delete(m.id);
+}
+
 /** Últimes operacions, amb les anul·lacions sense confirmar que ja no hi surten al davant. */
 export function withUncertainVoids<T extends { id: string }>(recent: T[], uncertain: UncertainVoids<T>): T[] {
   const listed = new Set(recent.map((m) => m.id));

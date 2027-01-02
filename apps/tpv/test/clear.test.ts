@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, mock, test } from 'node:test';
 import { TpvApi } from '../src/api';
-import { SaleAttempts, withUncertainVoids } from '../src/attempts';
+import { SaleAttempts, settleVoids, withUncertainVoids } from '../src/attempts';
 import { cartLines, removeOne } from '../src/cart';
 import { closesAlone, voidFailure } from '../src/feedback';
 import { watchWristband, type ReadProblem } from '../src/nfc';
@@ -248,6 +248,12 @@ test('una anul·lació sense confirmar continua a la llista encara que ja no sig
   // Si encara és a la llista, no es repeteix i val el que diu el servidor.
   const voided = { id: 'vella', voidedByMovementId: 'v1' };
   assert.deepEqual(withUncertainVoids([voided, ...recent], uncertain), [voided, ...recent]);
+  // Una llista on encara no consta anul·lada no confirma res; quan hi consta, deixa d'estar pendent.
+  settleVoids([old, ...recent], uncertain);
+  assert.equal(uncertain.size, 1);
+  settleVoids([voided, ...recent], uncertain);
+  assert.equal(uncertain.size, 0);
+  assert.deepEqual(withUncertainVoids(recent, uncertain), recent);
 });
 
 test('un rebuig clar de l’anul·lació en mostra el motiu', async () => {
