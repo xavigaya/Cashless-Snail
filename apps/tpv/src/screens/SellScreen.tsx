@@ -82,6 +82,7 @@ export function SellScreen({ api, context, session, onLogout }: { api: TpvApi; c
   async function charge(wristband: WristbandRef) {
     charges.current += 1;
     setReading(null);
+    setResult(null); // El d'una consulta anterior taparia la pantalla d'espera.
     const cartKey = JSON.stringify(lines);
     const expected = attempts.needsSameReading(wristband, cartKey);
     if (expected) {
