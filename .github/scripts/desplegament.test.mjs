@@ -6,7 +6,7 @@ import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
-import { comprovaBranca, comprovaEntorn, esVigent } from './desplegament.mjs';
+import { comprovaAprovacio, comprovaBranca, comprovaEntorn, esVigent } from './desplegament.mjs';
 
 const resposta = (status, body) => async () => new Response(JSON.stringify(body), { status });
 const consulta = (fetchFals) => comprovaEntorn({ entorn: 'supabase', repositori: 'a/b', token: 't', fetch: fetchFals });
@@ -35,6 +35,12 @@ test('si no es pot consultar l’entorn, el desplegament s’atura', async () =>
 test('només es desplega des de main', () => {
   comprovaBranca('refs/heads/main');
   for (const ref of ['refs/heads/prova', 'refs/tags/main', undefined]) assert.throws(() => comprovaBranca(ref), /main/);
+});
+
+test('una aprovació només val per a l’intent en què s’ha donat', () => {
+  comprovaAprovacio('2', '2');
+  for (const aprovat of ['1', '', undefined]) assert.throws(() => comprovaAprovacio(aprovat, '2'), /Re-run all jobs/);
+  assert.throws(() => comprovaAprovacio('', ''));
 });
 
 /** Crea un origen amb un commit, i un clon superficial d'aquell commit, com fa actions/checkout. */
@@ -140,6 +146,21 @@ test('supabase.yml: un desplegament antic es descarta abans d’entrar a la cua'
   assert.match(mapa.get('aprovacio'), /desplegament\.mjs vigent/);
   assert.doesNotMatch(mapa.get('aprovacio'), /concurrency:/);
   assert.match(mapa.get('desplega'), /^ {4}concurrency:/m);
+});
+
+// «Re-run failed jobs» no repeteix les tasques que ja havien acabat bé, com l'aprovació.
+test('supabase.yml: repetir només el desplegament no reaprofita l’aprovació', () => {
+  const mapa = tasques('supabase.yml');
+  assert.match(mapa.get('aprovacio'), /^ {4}outputs:\n {6}intent: \$\{\{ steps\.aprovat\.outputs\.intent \}\}$/m);
+  assert.match(mapa.get('aprovacio'), /- id: aprovat\n {8}run: echo "intent=\$GITHUB_RUN_ATTEMPT" >> "\$GITHUB_OUTPUT"/);
+  const passos = mapa.get('desplega').split(/^ {6}- /m);
+  assert.match(passos[2], /desplegament\.mjs aprovat "\$\{\{ needs\.aprovacio\.outputs\.intent \}\}"/);
+});
+
+test('cap execució no en cancel·la una altra', () => {
+  for (const fitxer of ['supabase.yml', 'backoffice-pages.yml']) {
+    assert.doesNotMatch(workflow(fitxer), /^concurrency:|cancel-in-progress: true/m);
+  }
 });
 
 test('backoffice-pages.yml: el que s’ha compilat es conserva tant com pot durar l’aprovació (30 dies)', () => {

@@ -25,6 +25,11 @@ El sistema de desplegament SHALL aplicar migracions i publicar l’API o el back
 - **WHEN** s’aprova dins dels 30 dies que GitHub manté l’espera
 - **THEN** es publica sense haver de tornar a començar
 
+#### Scenario: Repetició d’un desplegament que ha fallat
+- **GIVEN** un desplegament aprovat que ha fallat
+- **WHEN** es repeteix des de GitHub
+- **THEN** no es publica res sense una aprovació nova
+
 ### Requirement: Aprovació configurada
 El sistema de desplegament MUST aturar-se si no pot comprovar que l’entorn de GitHub demana l’aprovació d’una persona.
 
@@ -45,6 +50,11 @@ El sistema de desplegament MUST NOT publicar un commit si a `main` n’hi ha un 
 - **GIVEN** un desplegament de l’API en curs i un de més nou, ja aprovat, a la cua
 - **WHEN** s’aprova un desplegament antic
 - **THEN** l’antic es descarta i el més nou es publica quan li toca
+
+#### Scenario: Repetició d’una execució antiga
+- **GIVEN** un desplegament vigent pendent d’aprovar
+- **WHEN** es repeteix una execució anterior
+- **THEN** el desplegament vigent continua pendent i es pot aprovar
 
 #### Scenario: Canvi posterior que no afecta el desplegament
 - **GIVEN** un desplegament pendent d’aprovar i un canvi posterior a `main` només de documentació

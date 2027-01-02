@@ -50,11 +50,15 @@ jobs:
     needs: comprovacions
     runs-on: ubuntu-latest
     environment: supabase
+    outputs:
+      intent: ${{ steps.aprovat.outputs.intent }}
     steps:
       # També abans d'entrar a la cua: GitHub només hi guarda una tasca en espera, i una d'antiga en trauria la vigent.
       - uses: actions/checkout@v4
       - name: Comprova que no hi ha cap versió més nova
         run: node .github/scripts/desplegament.mjs vigent "apps/api/**" "packages/shared/**" "supabase/**" "package.json" "pnpm-lock.yaml" "pnpm-workspace.yaml" "tsconfig.base.json" ".github/workflows/supabase.yml"
+      - id: aprovat
+        run: echo "intent=$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
 
   desplega:
     needs: aprovacio
@@ -73,6 +77,9 @@ jobs:
       CORS_ORIGINS: ${{ vars.CORS_ORIGINS }}
     steps:
       - uses: actions/checkout@v4
+
+      - name: Comprova que aquest intent està aprovat
+        run: node .github/scripts/desplegament.mjs aprovat "${{ needs.aprovacio.outputs.intent }}"
 
       - name: Comprova la configuració
         run: |

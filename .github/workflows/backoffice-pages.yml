@@ -22,11 +22,6 @@ permissions:
   pages: write
   id-token: write
 
-concurrency:
-  # Per branca: una execució en una branca de prova no ha de cancel·lar la de main.
-  group: pages-${{ github.ref }}
-  cancel-in-progress: true
-
 jobs:
   proves:
     # No fa res fins que s'ha configurat el projecte de Supabase.

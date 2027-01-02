@@ -14,7 +14,8 @@ Repositori públic a GitHub, amb Supabase gratuït i GitHub Pages. Una sola pers
 - **Dos entorns protegits de GitHub**, `supabase` i `github-pages`, amb aprovació. Alternativa: només llançament manual; és més simple, però no lliga el desplegament amb el resultat de les proves.
 - **El workflow comprova que l’entorn demana aprovació** abans de fer-lo servir, perquè GitHub crea sense protecció els entorns que no existeixen. Si no ho pot comprovar, s’atura.
 - **Un commit antic es detecta comparant els fitxers**, no el número de commit: si `main` ha avançat però no ha canviat res del que es desplega, el desplegament pendent continua sent vàlid.
-- **A Supabase, l’aprovació és una tasca a part del desplegament**: així un desplegament que espera aprovació no bloqueja el següent, i un de començat no s’interromp a mitja migració.
+- **A Supabase, l’aprovació és una tasca a part del desplegament**: així un desplegament que espera aprovació no bloqueja el següent, i un de començat no s’interromp a mitja migració. L’aprovació només val per a l’intent en què s’ha donat.
+- **Al backoffice no hi ha cua ni cancel·lació**: així una execució antiga no en pot treure una de vigent. Les antigues es descarten en comparar la versió.
 
 ## Risks / Trade-offs
 
