@@ -3,8 +3,8 @@ class UserCancel extends Error {}
 export const NfcError = { UserCancel };
 export const NfcTech = { NfcA: 'NfcA', IsoDep: 'IsoDep', MifareIOS: 'mifare' };
 
-export type Step = { id?: string } | 'error';
-export const nfc = { steps: [] as Step[], requests: 0, cancelMs: 0, closing: 0, overlapped: false, alertFails: false, tagMs: 0 };
+export type Step = { id?: string } | 'error' | 'closed';
+export const nfc = { steps: [] as Step[], requests: 0, cancelMs: 0, closing: 0, overlapped: false, alertFails: false, tagMs: 0, startMs: 0 };
 
 let tag: { id?: string } | null = null;
 let pending: ((e: Error) => void) | null = null;
@@ -17,6 +17,8 @@ export default {
     nfc.requests++;
     if (nfc.closing > 0) nfc.overlapped = true;
     const step = nfc.steps.shift();
+    if (nfc.startMs > 0) await new Promise((r) => setTimeout(r, nfc.startMs));
+    if (step === 'closed') throw new UserCancel();
     if (step === 'error') throw new Error('transceive fail');
     if (step) {
       tag = step;

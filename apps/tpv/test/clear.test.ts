@@ -22,16 +22,18 @@ async function advance(ms: number) {
   }
 }
 let stop: (() => void) | null = null;
+let closed = 0;
 function watch(...steps: Step[]) {
   nfc.steps = steps;
   const seen = { uids: [] as string[], problems: [] as ReadProblem[], slow: 0 };
-  stop = watchWristband({ onUid: (uid) => seen.uids.push(uid), onProblem: (p) => seen.problems.push(p), onSlow: () => seen.slow++ });
+  closed = 0;
+  stop = watchWristband({ onUid: (uid) => seen.uids.push(uid), onProblem: (p) => seen.problems.push(p), onSlow: () => seen.slow++, onClosed: () => closed++ });
   return seen;
 }
 
 beforeEach(() => {
   mock.timers.enable({ apis: ['setTimeout'] });
-  Object.assign(nfc, { steps: [], requests: 0, cancelMs: 0, closing: 0, overlapped: false, alertFails: false, tagMs: 0 });
+  Object.assign(nfc, { steps: [], requests: 0, cancelMs: 0, closing: 0, overlapped: false, alertFails: false, tagMs: 0, startMs: 0 });
   Platform.OS = 'android';
 });
 afterEach(async () => {
@@ -105,6 +107,24 @@ test('una lectura antiga que acaba tard no cancel·la la nova', async () => {
   const seen = watch();
   await advance(2_000);
   assert.equal(nfc.requests, 2);
+  assert.deepEqual(seen, { uids: [], problems: [], slow: 0 });
+});
+
+test('cancel·lar mentre l’antena s’engega no bloqueja les lectures següents', async () => {
+  nfc.startMs = 300;
+  watch();
+  await advance(100);
+  stop!();
+  const seen = watch({ id: '04A23B11' });
+  await advance(3_000);
+  assert.deepEqual(seen, { uids: ['04A23B11'], problems: [], slow: 0 });
+});
+
+test('si l’operador tanca la finestra d’iOS, no es torna a obrir sola', async () => {
+  const seen = watch('closed');
+  await advance(10_000);
+  assert.equal(nfc.requests, 1);
+  assert.equal(closed, 1);
   assert.deepEqual(seen, { uids: [], problems: [], slow: 0 });
 });
 

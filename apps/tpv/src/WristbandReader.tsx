@@ -37,6 +37,8 @@ export function WristbandReader({
   const [error, setError] = useState<string | null>(null);
   const [permission, requestPermission] = useCameraPermissions();
   const [slow, setSlow] = useState(false);
+  // L'operador ha tancat la finestra de lectura d'iOS: no es torna a obrir fins que ho demani.
+  const [paused, setPaused] = useState(false);
   const done = useRef(false);
 
   // Cada vegada que s'obre, es comença llegint per NFC (si el mòbil en té).
@@ -44,6 +46,7 @@ export function WristbandReader({
     if (!visible) return;
     done.current = false;
     setError(null);
+    setPaused(false);
     setManual('');
     let cancelled = false;
     void (async () => {
@@ -58,7 +61,7 @@ export function WristbandReader({
   }, [visible]);
 
   useEffect(() => {
-    if (!visible || mode !== 'nfc' || !nfcReady) return;
+    if (!visible || mode !== 'nfc' || !nfcReady || paused) return;
     setSlow(false);
     return watchWristband({
       onUid: (uid) => finish({ uid }),
@@ -67,12 +70,14 @@ export function WristbandReader({
         void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning).catch(() => undefined);
       },
       onSlow: () => setSlow(true),
+      onClosed: () => setPaused(true),
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [visible, mode, nfcReady]);
+  }, [visible, mode, nfcReady, paused]);
 
   function choose(next: Mode) {
     setError(null);
+    setPaused(false);
     setMode(next);
   }
 
@@ -82,7 +87,7 @@ export function WristbandReader({
     onRead(ref);
   }
 
-  const highlight = mode === 'nfc' && slow ? 'accent' : 'neutral';
+  const highlight = mode === 'nfc' && (slow || paused) ? 'accent' : 'neutral';
 
   return (
     <Modal visible={visible} animationType="slide" onRequestClose={onCancel}>
@@ -94,7 +99,7 @@ export function WristbandReader({
           {mode === 'nfc' && (
             <View style={local.nfc}>
               <Text style={local.nfcIcon}>◉</Text>
-              <Text style={[ui.text, { textAlign: 'center' }]}>Apropa la polsera a la part de darrere del mòbil</Text>
+              <Text style={[ui.text, { textAlign: 'center' }]}>{paused ? 'Lectura NFC aturada' : 'Apropa la polsera a la part de darrere del mòbil'}</Text>
               {slow && (
                 <Text style={[ui.title, { textAlign: 'center' }]} accessibilityLiveRegion="polite">
                   No es llegeix? Fes servir el QR o el codi imprès.
@@ -151,7 +156,7 @@ export function WristbandReader({
           <ErrorText message={error} />
 
           <View style={local.modes}>
-            {nfcReady && mode !== 'nfc' && <BigButton label="NFC" onPress={() => choose('nfc')} style={{ flex: 1 }} />}
+            {nfcReady && (mode !== 'nfc' || paused) && <BigButton label="NFC" onPress={() => choose('nfc')} style={{ flex: 1 }} />}
             {mode !== 'qr' && <BigButton label="Escaneja QR" tone={highlight} onPress={() => choose('qr')} style={{ flex: 1 }} />}
             {mode !== 'manual' && <BigButton label="Escriu el codi" tone={highlight} onPress={() => choose('manual')} style={{ flex: 1 }} />}
           </View>

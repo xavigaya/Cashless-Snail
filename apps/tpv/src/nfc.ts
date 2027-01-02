@@ -35,12 +35,16 @@ export async function nfcEnabled(): Promise<boolean> {
 
 /** Lectura interrompuda, o xip sense un UID vàlid. */
 export type ReadProblem = 'failed' | 'invalid';
-type Reading = { uid: string } | { problem: ReadProblem | 'cancelled' };
+/** `closed`: l'operador ha tancat la finestra de lectura d'iOS. */
+type Reading = { uid: string } | { problem: ReadProblem | 'cancelled' | 'closed' };
 
 /** Temps sense cap lectura vàlida abans de destacar el QR i el codi. */
 const SLOW_MS = 8_000;
 /** Pausa després d'un problema, perquè un lector que falla sempre no avisi sense parar. */
 const PAUSE_MS = 600;
+const CANCEL_RETRY_MS = 100;
+
+const pause = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
 /** Cancel·lacions demanades: una lectura que acaba després d'una cancel·lació no ha fallat. */
 let cancellations = 0;
@@ -72,7 +76,8 @@ async function readAfter(previous: Promise<void>): Promise<Reading> {
     if (Platform.OS === 'ios') await NfcManager.setAlertMessageIOS('Polsera llegida').catch(() => undefined);
     return { uid };
   } catch (error) {
-    return { problem: cancellations !== before || error instanceof NfcError.UserCancel ? 'cancelled' : 'failed' };
+    if (cancellations !== before) return { problem: 'cancelled' };
+    return { problem: error instanceof NfcError.UserCancel ? 'closed' : 'failed' };
   } finally {
     await release();
   }
@@ -80,11 +85,22 @@ async function readAfter(previous: Promise<void>): Promise<Reading> {
 
 function cancelNfcRead(): void {
   cancellations++;
-  idle = Promise.all([idle, release()]).then(() => undefined);
+  const reading = idle;
+  let finished = false;
+  void reading.then(() => (finished = true));
+  // Si l'antena encara s'engegava, la primera cancel·lació no troba res per cancel·lar: cal insistir.
+  const cancelling = (async () => {
+    await release();
+    while (!finished) {
+      await pause(CANCEL_RETRY_MS);
+      if (!finished) await release();
+    }
+  })();
+  idle = Promise.all([reading, cancelling]).then(() => undefined);
 }
 
 /** Espera una polsera fins que en llegeix una o s'atura. Retorna la funció per aturar-ho. */
-export function watchWristband(handlers: { onUid: (uid: string) => void; onProblem: (problem: ReadProblem) => void; onSlow: () => void }): () => void {
+export function watchWristband(handlers: { onUid: (uid: string) => void; onProblem: (problem: ReadProblem) => void; onSlow: () => void; onClosed: () => void }): () => void {
   let active = true;
   const slow = setTimeout(handlers.onSlow, SLOW_MS);
   void (async () => {
@@ -97,8 +113,14 @@ export function watchWristband(handlers: { onUid: (uid: string) => void; onProbl
         handlers.onUid(reading.uid);
         return;
       }
+      if (reading.problem === 'closed') {
+        active = false;
+        clearTimeout(slow);
+        handlers.onClosed();
+        return;
+      }
       if (reading.problem !== 'cancelled') handlers.onProblem(reading.problem);
-      await new Promise((r) => setTimeout(r, PAUSE_MS));
+      await pause(PAUSE_MS);
     }
   })();
   return () => {
