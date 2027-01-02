@@ -97,7 +97,7 @@ export default function App() {
     void connect(state.api);
   };
 
-  /** Torna a llegir el context sense treure l'operador. Si falla, es continua amb el que hi havia. */
+  /** Torna a llegir el context sense treure l'operador. No falla mai: sense resposta, es continua amb el que hi havia. */
   const refreshContext = async (api: TpvApi) => {
     try {
       const context = await api.context();
@@ -159,7 +159,7 @@ export default function App() {
           context={state.context}
           session={state.session}
           onLogout={logout}
-          onPriceChanged={() => void refreshContext(state.api)}
+          onPriceChanged={() => refreshContext(state.api)}
         />
       )}
 

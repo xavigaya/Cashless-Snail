@@ -41,7 +41,7 @@ export function BoxOfficeScreen({
   session: OperatorSession;
   onLogout: () => void;
   /** El servidor ha cobrat un preu diferent del que tenim: cal tornar a llegir el context. */
-  onPriceChanged: () => void;
+  onPriceChanged: () => Promise<void>;
 }) {
   const [reading, setReading] = useState(false);
   const [current, setCurrent] = useState<Current | null>(null);
@@ -114,6 +114,7 @@ export function BoxOfficeScreen({
     try {
       let balance: Balance;
       let success: ResultState;
+      let priceChanged = false;
       if (op.kind === 'topup') {
         const res = await api.topup(op.id, op.wristband, op.amountCents, op.method);
         balance = res.balance;
@@ -123,13 +124,16 @@ export function BoxOfficeScreen({
         balance = res.balance;
         const activation = activationResult(op, res.movements, isRetry && res.replayed);
         success = activation.result;
-        if (activation.priceChanged) onPriceChanged();
+        priceChanged = activation.priceChanged;
       }
       await unconfirmedOperations.remove(op.id);
       setUnconfirmed(null);
       setCustomDigits(null);
       setCurrent({ ref: op.wristband, balance });
       setResult(success);
+      // S'espera amb els botons bloquejats: la pròxima activació ja ha de mostrar el preu nou, i mentrestant
+      // no es pot sortir ni desvincular el terminal.
+      if (priceChanged) await onPriceChanged();
     } catch (e) {
       const uncertain = isStillUncertain(e, isRetry);
       // Si no es pot esborrar, continua pendent: després d'un reinici reapareixeria igualment.

@@ -11,7 +11,7 @@ Amplia `reintents-segurs-errors-servidor`, ja arxivat. El servidor ja retorna el
 ## Decisions
 
 - **L’import d’una activació és la suma dels seus moviments** (`wristband_fee` i `deposit`) a la resposta. Alternativa: enviar l’import esperat i que el servidor rebutgi l’activació si ha canviat; permetria avisar el client abans de registrar, però canvia l’API i les versions antigues de l’app no ho farien.
-- **Si l’import no és l’esperat, s’avisa i es torna a llegir el context del terminal**, perquè la pròxima activació ja mostri el preu nou. Si aquesta lectura falla, no afecta l’activació feta.
+- **Si l’import no és l’esperat, s’avisa i es torna a llegir el context del terminal**, perquè la pròxima activació ja mostri el preu nou. Mentrestant els botons queden bloquejats, com a màxim els 10 segons d’espera d’una petició. Si aquesta lectura falla, no afecta l’activació feta.
 - **Llista tancada de codis que demostren que no s’ha registrat**: `INSUFFICIENT_BALANCE`, `WRISTBAND_BLOCKED`, `WRISTBAND_NOT_FOUND`, `WRISTBAND_NOT_ACTIVATED`, `WRISTBAND_IN_DEBT`, `EVENT_NOT_ACTIVE`, `PRODUCT_UNAVAILABLE`, `MAX_BALANCE_EXCEEDED`, `ALREADY_ACTIVATED` i `SHIFT_NOT_OPEN`. En vendes, recàrregues i activacions, el llibre els retorna després de mirar l’identificador. Qualsevol altre codi, o un de nou, manté la incertesa: és l’error menys perjudicial.
 - **`MOVEMENT_CONFLICT` té un missatge propi.** Repetir no el resoldrà mai: cal mirar els moviments i avisar el responsable.
 - **Esborrar després d’una confirmació continua tolerant errors d’escriptura**, perquè repetir una operació confirmada no la duplica. Un descart o un rebuig, en canvi, primer es desa i després es treu de la memòria: repetir-los sí que la podria registrar.
