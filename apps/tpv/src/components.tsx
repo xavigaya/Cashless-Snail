@@ -135,6 +135,18 @@ export interface ResultState {
   detail?: string;
 }
 
+/** Pantalla d'espera mentre es cobra: tapa els controls, que a més s'han de desactivar (un lector de pantalla hi arriba igualment). */
+export function WaitOverlay({ title }: { title: string | null }) {
+  if (title === null) return null;
+  return (
+    <View style={[StyleSheet.absoluteFill, styles.overlay, { backgroundColor: colors.bg }]} accessibilityLiveRegion="assertive">
+      <ActivityIndicator size="large" color={colors.accent} />
+      <Text style={[styles.overlayTitle, { marginTop: 24 }]}>{title}</Text>
+      <Text style={styles.overlayDetail}>Esperant la confirmació. No tornis a cobrar.</Text>
+    </View>
+  );
+}
+
 /** Pantalla completa verda, taronja o vermella amb el resultat d'una operació. */
 export function ResultOverlay({ result, onDismiss }: { result: ResultState | null; onDismiss: () => void }) {
   useEffect(() => {
@@ -186,6 +198,7 @@ export const styles = StyleSheet.create({
   ghost: { borderWidth: 1, borderColor: colors.line },
   buttonText: { fontSize: sizes.text, fontWeight: '700', textAlign: 'center' },
   buttonSub: { fontSize: 15, marginTop: 2, opacity: 0.9 },
+  offline: { backgroundColor: colors.warn, color: colors.brand, fontSize: 16, fontWeight: '700', textAlign: 'center', paddingVertical: 6 },
   error: { color: colors.bad, fontSize: 16, marginVertical: 8, textAlign: 'center' },
   pad: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, justifyContent: 'center', maxWidth: 360, alignSelf: 'center' },
   padKey: {

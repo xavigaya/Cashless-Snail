@@ -4,11 +4,11 @@
  *
  * Sense connexió es pot continuar cobrant fins al límit de l'esdeveniment (vegeu offline.ts).
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { FlatList, Modal, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { formatEuros, MOVEMENT_TYPE_LABELS, type Movement, type OperatorSession, type Product, type TerminalContext, type WristbandRef } from '@cashless/shared';
 import { ApiRequestError, newOperationId, type TpvApi } from '../api';
-import { BigButton, ErrorText, Header, ResultOverlay, Screen, styles as ui, type ResultState } from '../components';
+import { BigButton, ErrorText, Header, ResultOverlay, Screen, styles as ui, WaitOverlay, type ResultState } from '../components';
 import { SaleAttempts } from '../attempts';
 import { errorResult, sameReadingResult, uncertainResult } from '../feedback';
 import { loadCatalog, offlineQueue, saveCatalog, type QueueState } from '../offline';
@@ -22,7 +22,11 @@ export function SellScreen({ api, context, session, onLogout }: { api: TpvApi; c
   const [loadError, setLoadError] = useState<string | null>(null);
   const [cart, setCart] = useState<Record<string, number>>({});
   const [reading, setReading] = useState<Reading | null>(null);
-  const [busy, setBusy] = useState(false);
+  // Import que s'està cobrant. Es fixa en començar: el catàleg es pot actualitzar mentrestant.
+  const [charging, setCharging] = useState<number | null>(null);
+  const busy = charging !== null;
+  // Cobraments iniciats: una consulta de saldo anterior no ha de tapar el cobrament ni el seu resultat.
+  const charges = useRef(0);
   const [result, setResult] = useState<ResultState | null>(null);
   const [showVoids, setShowVoids] = useState(false);
   // Si el resultat és incert, repetir la mateixa venda (mateixa polsera i cistella) fa servir
@@ -34,6 +38,7 @@ export function SellScreen({ api, context, session, onLogout }: { api: TpvApi; c
   const [queue, setQueue] = useState<QueueState>(offlineQueue.current);
   const [showRejected, setShowRejected] = useState(false);
   const offlineLimit = context.event.offlineSaleLimitCents;
+  const reachable = useSyncExternalStore(api.subscribe, api.isReachable);
 
   const load = useCallback(async () => {
     try {
@@ -71,21 +76,27 @@ export function SellScreen({ api, context, session, onLogout }: { api: TpvApi; c
     setCart({});
   };
 
+  /** Si la venda cap dins del límit sense connexió (per venda i per polsera en aquest terminal). */
+  const canGoOffline = (wristband: WristbandRef) => offlineLimit > 0 && offlineQueue.pendingFor(wristband) + total <= offlineLimit;
+
   async function charge(wristband: WristbandRef) {
+    charges.current += 1;
     setReading(null);
+    setResult(null); // El d'una consulta anterior taparia la pantalla d'espera.
     const cartKey = JSON.stringify(lines);
     const expected = attempts.needsSameReading(wristband, cartKey);
     if (expected) {
       setResult(sameReadingResult(expected));
       return;
     }
-    setBusy(true);
+    setCharging(total);
     const saleId = attempts.idFor(wristband, cartKey);
     try {
       const res = await api.sale(
         saleId,
         wristband,
         lines.map(([productId, quantity]) => ({ productId, quantity })),
+        canGoOffline(wristband),
       );
       attempts.clear();
       setCart({});
@@ -100,7 +111,7 @@ export function SellScreen({ api, context, session, onLogout }: { api: TpvApi; c
       }
       setResult(uncertain ? uncertainResult(e) : errorResult(e, 'No s’ha pogut cobrar'));
     } finally {
-      setBusy(false);
+      setCharging(null);
     }
   }
 
@@ -110,7 +121,7 @@ export function SellScreen({ api, context, session, onLogout }: { api: TpvApi; c
    */
   async function chargeOffline(wristband: WristbandRef, id: string) {
     const pendingForWristband = offlineQueue.pendingFor(wristband);
-    if (offlineLimit <= 0 || total > offlineLimit || pendingForWristband + total > offlineLimit) {
+    if (!canGoOffline(wristband)) {
       setResult({
         ok: false,
         title: 'Sense connexió',
@@ -138,9 +149,11 @@ export function SellScreen({ api, context, session, onLogout }: { api: TpvApi; c
   }
 
   async function checkBalance(wristband: WristbandRef) {
+    const before = charges.current;
     setReading(null);
     try {
       const balance = await api.balance(wristband);
+      if (charges.current !== before) return;
       const pending = offlineQueue.pendingFor(wristband);
       setResult({
         ok: balance.status === 'active' && balance.debtCents === 0,
@@ -155,7 +168,7 @@ export function SellScreen({ api, context, session, onLogout }: { api: TpvApi; c
                 : 'Saldo disponible',
       });
     } catch (e) {
-      setResult(errorResult(e, 'No s’ha pogut consultar'));
+      if (charges.current === before) setResult(errorResult(e, 'No s’ha pogut consultar'));
     }
   }
 
@@ -171,15 +184,16 @@ export function SellScreen({ api, context, session, onLogout }: { api: TpvApi; c
         right={
           <View style={{ flexDirection: 'row', gap: 8 }}>
             {queue.rejected.length > 0 && (
-              <BigButton label={`⚠ ${queue.rejected.length}`} tone="danger" onPress={() => setShowRejected(true)} style={local.headerButton} />
+              <BigButton label={`⚠ ${queue.rejected.length}`} tone="danger" disabled={busy} onPress={() => setShowRejected(true)} style={local.headerButton} />
             )}
-            {session.operator.role === 'bar_lead' && <BigButton label="Anul·la" tone="ghost" onPress={() => setShowVoids(true)} style={local.headerButton} />}
-            <BigButton label="Saldo" tone="ghost" onPress={() => setReading({ purpose: 'balance' })} style={local.headerButton} />
-            <BigButton label="Surt" tone="ghost" onPress={onLogout} style={local.headerButton} />
+            {session.operator.role === 'bar_lead' && <BigButton label="Anul·la" tone="ghost" disabled={busy} onPress={() => setShowVoids(true)} style={local.headerButton} />}
+            <BigButton label="Saldo" tone="ghost" disabled={busy} onPress={() => setReading({ purpose: 'balance' })} style={local.headerButton} />
+            <BigButton label="Surt" tone="ghost" disabled={busy} onPress={onLogout} style={local.headerButton} />
           </View>
         }
       />
 
+      {!reachable && <Text style={ui.offline}>Sense connexió amb el servidor</Text>}
       <ErrorText message={loadError} />
       <FlatList
         key={columns}
@@ -197,6 +211,7 @@ export function SellScreen({ api, context, session, onLogout }: { api: TpvApi; c
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={`${item.name}, ${formatEuros(item.priceCents)}`}
+              disabled={busy}
               onPress={() => add(item.id)}
               style={({ pressed }) => [local.product, { backgroundColor: item.color, opacity: pressed ? 0.75 : 1 }]}
             >
@@ -221,7 +236,7 @@ export function SellScreen({ api, context, session, onLogout }: { api: TpvApi; c
           </Text>
           <Text style={local.total}>{formatEuros(total)}</Text>
         </View>
-        <BigButton label="Esborra" tone="ghost" onPress={clear} disabled={lines.length === 0} style={{ minWidth: 96 }} />
+        <BigButton label="Esborra" tone="ghost" onPress={clear} disabled={busy || lines.length === 0} style={{ minWidth: 96 }} />
         <BigButton label="Cobra" tone="accent" onPress={() => setReading({ purpose: 'sale' })} disabled={lines.length === 0} busy={busy} style={{ minWidth: 130 }} />
       </View>
 
@@ -234,6 +249,7 @@ export function SellScreen({ api, context, session, onLogout }: { api: TpvApi; c
 
       {showVoids && <VoidsModal api={api} onClose={() => setShowVoids(false)} onResult={setResult} />}
       {showRejected && <RejectedModal queue={queue} onClose={() => setShowRejected(false)} />}
+      <WaitOverlay title={charging === null ? null : `Cobrant ${formatEuros(charging)}…`} />
       <ResultOverlay result={result} onDismiss={() => setResult(null)} />
     </Screen>
   );
@@ -305,10 +321,15 @@ function VoidsModal({ api, onClose, onResult }: { api: TpvApi; onClose: () => vo
     }
   }
 
+  // Mentre s'anul·la no es pot tancar: el resultat sortiria damunt d'una altra venda.
+  const close = () => {
+    if (busyId === null) onClose();
+  };
+
   return (
-    <Modal visible animationType="slide" onRequestClose={onClose}>
+    <Modal visible animationType="slide" onRequestClose={close}>
       <Screen>
-        <Header title="Últimes operacions" right={<BigButton label="Tanca" tone="ghost" onPress={onClose} style={local.headerButton} />} />
+        <Header title="Últimes operacions" right={<BigButton label="Tanca" tone="ghost" disabled={busyId !== null} onPress={close} style={local.headerButton} />} />
         <ErrorText message={error} />
         <FlatList
           data={items ?? []}
@@ -329,7 +350,7 @@ function VoidsModal({ api, onClose, onResult }: { api: TpvApi; onClose: () => vo
                     {item.lines.map((l) => `${l.quantity}× ${l.name}`).join(', ')}
                   </Text>
                 </View>
-                {canVoid && <BigButton label="Anul·la" tone="danger" busy={busyId === item.id} onPress={() => void voidSale(item)} style={{ minWidth: 110 }} />}
+                {canVoid && <BigButton label="Anul·la" tone="danger" busy={busyId === item.id} disabled={busyId !== null} onPress={() => void voidSale(item)} style={{ minWidth: 110 }} />}
               </View>
             );
           }}
