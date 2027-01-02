@@ -297,7 +297,12 @@ export async function restaura(fitxer, clau, connexio, { acceptaSaldos = false, 
   }
   const { original, bolcat } = obre(fitxer, clau);
   // El bolcat no porta permisos: a Supabase, les taules noves neixen obertes als rols públics.
-  const tancament = `${readFileSync(join(ARREL, 'apps/api/migrations/0003_tancar_api_publica.sql'), 'utf8')}
+  const migracio = (nom) => readFileSync(join(ARREL, 'apps/api/migrations', nom), 'utf8');
+  // De la 0004 només calen els blocs que retiren permisos: les columnes ja venen amb el bolcat.
+  const permisos = migracio('0004_bloqueig_i_permisos.sql').match(/^DO \$\$[\s\S]*?^\$\$;/gm);
+  if (!permisos?.join().includes('supabase_admin')) throw new Error('No trobo els permisos de la migració 0004. No s’ha restaurat res.');
+  const tancament = `${migracio('0003_tancar_api_publica.sql')}
+${permisos.join('\n')}
 REVOKE EXECUTE ON ALL FUNCTIONS IN SCHEMA public FROM PUBLIC;
 ALTER DEFAULT PRIVILEGES REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC;\n`; // Sense «IN SCHEMA»: aquest permís és global i per esquema no es pot retirar.
   await aboca(bolcat, connexio, tancament);
@@ -388,7 +393,8 @@ export function rebutjaRepositori(carpeta) {
 /** Copia un fitxer i només li dona el nom definitiu quan ha comprovat que és igual. No en substitueix mai cap. */
 export function desaSenseSubstituir(de, a, copiaFitxer = copyFileSync) {
   if (existsSync(a)) throw new Error(`Ja existeix el fitxer ${a}.`);
-  const incomplet = `${a}.incomplet`;
+  // Acaba en .copia perquè el repositori també el rebutgi, i cada operació té el seu.
+  const incomplet = `${a}-incomplet-${randomBytes(4).toString('hex')}.copia`;
   try {
     copiaFitxer(de, incomplet, constants.COPYFILE_EXCL);
     if (!readFileSync(incomplet).equals(readFileSync(de))) throw new Error('el fitxer desat no és igual');

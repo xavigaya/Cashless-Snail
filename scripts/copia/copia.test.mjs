@@ -18,7 +18,7 @@ let bona;
 before(async () => {
   servidor = await servidorTemporal();
   // Els mateixos rols públics que Supabase, amb els permisos per defecte oberts.
-  await sql(servidor.connexio, `CREATE ROLE anon; CREATE ROLE authenticated;`);
+  await sql(servidor.connexio, `CREATE ROLE anon; CREATE ROLE authenticated; CREATE ROLE supabase_admin;`);
   origen = await servidor.crea('origen');
   const migracions = join(ARREL, 'apps/api/migrations');
   for (const f of readdirSync(migracions).filter((x) => x.endsWith('.sql')).sort()) await sql(origen, readFileSync(join(migracions, f), 'utf8'));
@@ -165,7 +165,8 @@ test('amb una altra clau o el fitxer alterat no s’obre', () => {
 test('restaura en una base de dades nova, i hi manté les proteccions', async () => {
   const nova = await servidor.crea('nova');
   // Com a Supabase: els objectes nous neixen oberts als rols públics.
-  await sql(nova, `GRANT USAGE ON SCHEMA public TO anon, authenticated; ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON TABLES TO anon, authenticated; ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON FUNCTIONS TO anon, authenticated;`);
+  await sql(nova, `GRANT USAGE ON SCHEMA public TO anon, authenticated; ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON TABLES TO anon, authenticated; ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON FUNCTIONS TO anon, authenticated;
+    GRANT USAGE, CREATE ON SCHEMA public TO supabase_admin; ALTER DEFAULT PRIVILEGES FOR ROLE supabase_admin IN SCHEMA public GRANT ALL ON TABLES TO anon, authenticated;`);
   const resultat = await restaura(bona, CLAU, nova, { servidor });
   assert.equal(resultat.correcta, true);
   assert.equal(await sql(nova, `SELECT count(*) FROM pg_tables WHERE schemaname = 'public' AND NOT rowsecurity`), '0');
@@ -174,6 +175,8 @@ test('restaura en una base de dades nova, i hi manté les proteccions', async ()
   // També les funcions que es creïn més endavant.
   await sql(nova, `CREATE FUNCTION public.futura() RETURNS int LANGUAGE sql AS 'SELECT 1'`);
   assert.equal(await sql(nova, `SELECT has_function_privilege('anon', 'public.futura()', 'EXECUTE')`), 'f');
+  await sql(nova, `SET ROLE supabase_admin; CREATE TABLE public.interna (a int)`);
+  assert.equal(await sql(nova, `SELECT has_table_privilege('anon', 'public.interna', 'SELECT')`), 'f');
   await assert.rejects(sql(nova, `DELETE FROM movements`), /immutables/);
   // Les seqüències continuen on eren: un registre nou no xoca amb els antics.
   await sql(nova, `INSERT INTO audit_log (actor_type, action) VALUES ('system', 'nova')`);
