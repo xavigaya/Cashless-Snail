@@ -33,6 +33,9 @@ export function SellScreen({ api, context, session, onLogout }: { api: TpvApi; c
   // Si el resultat és incert, repetir la mateixa venda (mateixa polsera i cistella) fa servir
   // el mateix identificador, perquè el servidor no la dupliqui.
   const attempts = useRef(new SaleAttempts(newOperationId)).current;
+  // Anul·lacions sense confirmar, per venda: en repetir-les es fa servir el mateix identificador.
+  // Són aquí i no a la finestra perquè no es perdin en tancar-la.
+  const uncertainVoids = useRef(new Map<string, string>()).current;
   const { width } = useWindowDimensions();
   const columns = Math.max(2, Math.floor(width / 170));
 
@@ -224,7 +227,7 @@ export function SellScreen({ api, context, session, onLogout }: { api: TpvApi; c
                 <Text style={local.productName} numberOfLines={2}>
                   {item.name}
                 </Text>
-                <Text style={local.productPrice}>{formatEuros(item.priceCents)}</Text>
+                <Text style={[local.productPrice, qty > 0 && local.besideMinus]} numberOfLines={1} adjustsFontSizeToFit>{formatEuros(item.priceCents)}</Text>
                 {qty > 0 && (
                   <View style={local.qty}>
                     <Text style={local.qtyText}>{qty}</Text>
@@ -265,7 +268,7 @@ export function SellScreen({ api, context, session, onLogout }: { api: TpvApi; c
         onRead={(ref) => void (reading?.purpose === 'sale' ? charge(ref) : checkBalance(ref))}
       />
 
-      {showVoids && <VoidsModal api={api} onClose={() => setShowVoids(false)} onResult={setResult} />}
+      {showVoids && <VoidsModal api={api} uncertain={uncertainVoids} onClose={() => setShowVoids(false)} onResult={setResult} />}
       {showRejected && <RejectedModal queue={queue} onClose={() => setShowRejected(false)} />}
       <WaitOverlay title={charging === null ? null : `Cobrant ${formatEuros(charging)}…`} />
       <ResultOverlay result={result} onDismiss={() => setResult(null)} />
@@ -314,13 +317,21 @@ function RejectedModal({ queue, onClose }: { queue: QueueState; onClose: () => v
 }
 
 /** Llista de les últimes vendes d'aquest terminal perquè el cap de barra en pugui anul·lar una. */
-function VoidsModal({ api, onClose, onResult }: { api: TpvApi; onClose: () => void; onResult: (r: ResultState) => void }) {
+function VoidsModal({
+  api,
+  uncertain,
+  onClose,
+  onResult,
+}: {
+  api: TpvApi;
+  uncertain: Map<string, string>;
+  onClose: () => void;
+  onResult: (r: ResultState) => void;
+}) {
   const [items, setItems] = useState<Movement[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [confirming, setConfirming] = useState<Movement | null>(null);
   const [busy, setBusy] = useState(false);
-  // Anul·lacions sense confirmar, per venda: en repetir-les es fa servir el mateix identificador.
-  const uncertain = useRef(new Map<string, string>()).current;
 
   useEffect(() => {
     api
@@ -335,11 +346,13 @@ function VoidsModal({ api, onClose, onResult }: { api: TpvApi; onClose: () => vo
     setError(null);
     try {
       const res = await api.void(id, m.id, 'Anul·lada pel cap de barra');
+      uncertain.delete(m.id);
       onClose();
       onResult({ ok: true, title: 'Venda anul·lada', detail: `Retornats ${formatEuros(m.amountCents)} · saldo ${formatEuros(res.balance.availableCents)}` });
     } catch (e) {
       const failure = voidFailure(e, m, uncertain.has(m.id));
       if (failure.done) {
+        uncertain.delete(m.id);
         onClose();
         onResult(failure.done);
         return;
@@ -456,6 +469,7 @@ const local = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  besideMinus: { marginRight: 56 },
   minusText: { color: colors.ink, fontSize: 32, lineHeight: 36, fontWeight: '800' },
   confirm: { flexGrow: 1, alignItems: 'center', justifyContent: 'center', gap: sizes.gap, padding: 20 },
   confirmAmount: { color: colors.ink, fontSize: sizes.huge, fontWeight: '800' },
