@@ -23,3 +23,4 @@ Amplia `reintents-segurs-errors-servidor`, ja arxivat. El servidor ja retorna el
 - [Més casos queden com a incerts] → a la taquilla es poden descartar; a la barra, buidant la cistella.
 - [Un mòbil que no pot escriure no pot descartar] → la polsera queda bloquejada en aquell mòbil, que ja no podia operar: cal fer-ne servir un altre.
 - [Si fallen alhora els dos magatzems del mòbil i es reinicia l’app, una operació rebutjada torna a oferir «Repeteix»] → acceptat: no queda cap lloc on anotar-ho. En repetir-la, la pantalla indica què cal cobrar, i coincideix amb el que es registra.
+- [Si falla només `SecureStore` i es reinicia l’app, una operació en conflicte torna a oferir «Repeteix»] → acceptat: el servidor respon sempre el mateix conflicte, sense registrar ni cobrar res, i l’app la torna a bloquejar.
