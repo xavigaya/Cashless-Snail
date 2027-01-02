@@ -74,6 +74,11 @@ export function SellScreen({ api, context, session, onLogout }: { api: TpvApi; c
   // Corregir la cistella no oblida les vendes sense confirmar: si torna a quedar igual, ha de ser la mateixa venda.
   const add = (id: string) => setCart((c) => ({ ...c, [id]: (c[id] ?? 0) + 1 }));
   const remove = (id: string) => setCart((c) => removeOne(c, id));
+  // Una cistella buida, també si s'ha buidat amb el botó −, vol dir que la propera venda és una altra.
+  const isEmpty = lines.length === 0;
+  useEffect(() => {
+    if (isEmpty) attempts.clear();
+  }, [isEmpty, attempts]);
   const clear = () => {
     attempts.clear();
     setCart({});

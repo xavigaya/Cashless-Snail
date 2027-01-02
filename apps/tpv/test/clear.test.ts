@@ -201,6 +201,10 @@ test('corregir la cistella i deixar-la igual no canvia l’identificador d’una
   const again = { ...without, beer: 1 };
   assert.deepEqual(Object.keys(again), ['water', 'beer']);
   assert.equal(attempts.idFor(wristband, key(again)), id);
+  // Una cistella buidada és una altra venda, encara que després sigui igual.
+  assert.deepEqual(cartLines(removeOne(removeOne(removeOne(again, 'beer'), 'water'), 'water')), []);
+  attempts.clear();
+  assert.notEqual(attempts.idFor(wristband, key(again)), id);
 });
 
 const sale = { amountCents: 600 };

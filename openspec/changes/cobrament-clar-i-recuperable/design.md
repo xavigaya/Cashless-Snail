@@ -18,6 +18,8 @@
 - **La pantalla taronja fa servir text fosc**; la verda i la vermella, un to més fosc amb text blanc. La proporció es calcula en una prova.
 - **Cada lectura espera que s’hagi tancat l’anterior**: la llibreria triga fins a un segon a deixar l’antena, i podria deixar sorda la lectura següent.
 
+- **Buidar la cistella és començar una altra venda**, amb «Esborra» o amb el botó −. Mentre hi quedi algun producte, corregir-la conserva els intents sense confirmar.
+
 ## Risks / Trade-offs
 
 - [Una confirmació alenteix l’anul·lació] → és una acció poc freqüent i mou diners.

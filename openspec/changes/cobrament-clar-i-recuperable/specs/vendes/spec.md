@@ -9,8 +9,13 @@ El terminal SHALL permetre treure una unitat d’un producte sense buidar la cis
 
 #### Scenario: Correcció després d’una venda sense confirmar
 - **GIVEN** una venda sense confirmar que el servidor havia registrat
-- **WHEN** l’operador treu un producte, el torna a afegir i cobra la mateixa polsera
+- **WHEN** l’operador treu un producte sense buidar la cistella, el torna a afegir i cobra la mateixa polsera
 - **THEN** la venda conserva l’identificador i no es cobra dues vegades
+
+#### Scenario: Cistella buidada unitat per unitat
+- **GIVEN** una venda sense confirmar
+- **WHEN** l’operador treu totes les unitats de la cistella
+- **THEN** la venda següent és una altra i té un identificador nou, igual que amb «Esborra»
 
 ### Requirement: Confirmació d’anul·lació
 El terminal SHALL demanar confirmació abans d’anul·lar una venda, mostrant-ne l’import, l’hora i els productes.
