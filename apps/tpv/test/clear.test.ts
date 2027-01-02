@@ -33,7 +33,7 @@ function watch(...steps: Step[]) {
 
 beforeEach(() => {
   mock.timers.enable({ apis: ['setTimeout'] });
-  Object.assign(nfc, { steps: [], requests: 0, cancelMs: 0, closing: 0, overlapped: false, alertFails: false, tagMs: 0, startMs: 0, alerts: [] });
+  Object.assign(nfc, { steps: [], requests: 0, cancelMs: 0, closing: 0, overlapped: false, alertFails: false, tagMs: 0, startMs: 0, alerts: [], opened: [] });
   Platform.OS = 'android';
 });
 afterEach(async () => {
@@ -135,6 +135,29 @@ test('a iOS, als 8 segons la finestra del sistema explica com fer servir el QR o
   assert.equal(seen.slow, 1);
   assert.match(nfc.alerts.join(), /QR/);
   assert.equal(nfc.requests, 1);
+});
+
+test('a iOS, una finestra que es torna a obrir després dels 8 segons manté l’explicació', async () => {
+  Platform.OS = 'ios';
+  nfc.startMs = 7_700;
+  const seen = watch('error');
+  await advance(100);
+  nfc.startMs = 0; // Només la primera lectura tarda: la segona ha de quedar tancada en acabar la prova.
+  await advance(8_900);
+  assert.equal(seen.slow, 1);
+  assert.equal(nfc.opened.length, 2);
+  assert.doesNotMatch(nfc.opened[0]!, /QR/);
+  assert.match(nfc.opened[1]!, /QR/);
+});
+
+test('la polsera llegida es lliura de seguida, sense esperar que es tanqui l’antena ni avisar de lentitud', async () => {
+  nfc.startMs = 7_500;
+  nfc.cancelMs = 1_000;
+  const seen = watch({ id: '04A23B11' });
+  await advance(7_600);
+  assert.deepEqual(seen.uids, ['04A23B11']);
+  await advance(3_000);
+  assert.deepEqual(seen, { uids: ['04A23B11'], problems: [], slow: 0 });
 });
 
 test('treure una unitat no toca la resta de la cistella', () => {
