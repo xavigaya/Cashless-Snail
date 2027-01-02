@@ -329,11 +329,12 @@ function VoidsModal({
   onResult: (r: ResultState) => void;
 }) {
   const [items, setItems] = useState<Movement[] | null>(null);
-  // Errors independents: la llista pot fallar mentre ja es confirma una anul·lació.
   const [listError, setListError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [confirming, setConfirming] = useState<Movement | null>(null);
   const [busy, setBusy] = useState(false);
+  // Fins que la llista no acaba de carregar no es pot anul·lar res: podria dir que una venda ja està anul·lada.
+  const loading = items === null && listError === null;
 
   useEffect(() => {
     api
@@ -341,8 +342,6 @@ function VoidsModal({
       .then((list) => {
         settleVoids(list, uncertain);
         setItems(list);
-        // Si la que s'estava confirmant ja consta anul·lada, es torna a la llista, que ho mostra.
-        setConfirming((c) => (list.some((m) => m.id === c?.id && m.voidedByMovementId) ? null : c));
       })
       .catch((e: Error) => setListError(e.message));
   }, [api, uncertain]);
@@ -429,7 +428,7 @@ function VoidsModal({
                     {item.lines.map((l) => `${l.quantity}× ${l.name}`).join(', ')}
                   </Text>
                 </View>
-                {canVoid && <BigButton label={uncertain.has(item.id) ? 'Repeteix' : 'Anul·la'} tone="danger" disabled={busy} onPress={() => choose(item)} style={{ minWidth: 110 }} />}
+                {canVoid && <BigButton label={uncertain.has(item.id) ? 'Repeteix' : 'Anul·la'} tone="danger" disabled={loading} onPress={() => choose(item)} style={{ minWidth: 110 }} />}
               </View>
             );
           }}
