@@ -233,6 +233,32 @@ test('taquilla: un descart que no es pot desar no es dona per fet', async () => 
   assert.equal(discardErrorResult().ok, false);
 });
 
+test('taquilla: una operació rebutjada que no es pot esborrar, o en conflicte, no es pot repetir', async () => {
+  const ops = new UnconfirmedOperations();
+  await ops.add(topup);
+  assert.equal(ops.unrepeatable(OP_1), null);
+  // Incerta: es pot repetir.
+  assert.equal(await ops.failed(OP_1, apiError(504), true), true);
+  assert.equal(ops.unrepeatable(OP_1), null);
+  assert.equal(await ops.failed(OP_1, rejected('MOVEMENT_CONFLICT', 409), true), true);
+  assert.equal(ops.unrepeatable(OP_1), 'conflict');
+  broken.write = true;
+  try {
+    assert.equal(await ops.failed(OP_1, rejected('MAX_BALANCE_EXCEEDED'), true), false);
+  } finally {
+    broken.write = false;
+  }
+  assert.equal(ops.has(OP_1), true);
+  assert.equal(ops.unrepeatable(OP_1), 'rejected');
+  await ops.discard(OP_1);
+  assert.equal(ops.has(OP_1), false);
+  assert.equal(ops.unrepeatable(OP_1), null);
+  // Rebutjada i esborrada: no queda pendent.
+  await ops.add(topup);
+  assert.equal(await ops.failed(OP_1, rejected('MAX_BALANCE_EXCEEDED'), true), false);
+  assert.equal(ops.has(OP_1), false);
+});
+
 // El llibre els retorna després de mirar l'identificador: demostren que l'operació no estava registrada.
 const LEDGER_REJECTIONS: [ErrorCode, number][] = [
   ['INSUFFICIENT_BALANCE', 422],

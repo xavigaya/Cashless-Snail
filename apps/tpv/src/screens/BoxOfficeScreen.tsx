@@ -10,12 +10,18 @@ import { Alert, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { formatCode, formatEuros, type Balance, type CashShift, type OperatorSession, type TerminalContext, type WristbandRef } from '@cashless/shared';
 import { ApiRequestError, newOperationId, type TpvApi } from '../api';
 import { BigButton, ErrorText, Header, NumberPad, ResultOverlay, Screen, styles as ui, type ResultState } from '../components';
-import { isStillUncertain, unconfirmedOperations, type BoxOfficeOperation } from '../attempts';
+import { unconfirmedOperations, type BoxOfficeOperation } from '../attempts';
 import { activationResult, discardErrorResult, errorResult, METHOD_LABELS, storageErrorResult, uncertainResult } from '../feedback';
 import { colors, sizes } from '../theme';
 import { WristbandReader } from '../WristbandReader';
 
 const QUICK_AMOUNTS = [500, 1000, 2000, 5000];
+
+const PENDING_TEXT = {
+  uncertain: 'sense confirmar. Repeteix-la: si ja s’havia registrat, no es duplicarà.',
+  rejected: 'rebutjada. No cobris res. El mòbil no l’ha pogut esborrar: descarta-la per continuar.',
+  conflict: 'que ja consta al servidor amb altres dades. No tornis a cobrar i no la descartis fins que el responsable n’hagi mirat els moviments.',
+} as const;
 
 type Current = { ref: WristbandRef; balance: Balance } | { ref: WristbandRef; balance: null };
 
@@ -69,6 +75,7 @@ export function BoxOfficeScreen({
     void loadShift();
   }, [loadShift]);
 
+  const unrepeatable = unconfirmed && unconfirmedOperations.unrepeatable(unconfirmed.id);
   const price = context.event.wristbandPriceCents;
   const deposit = context.event.wristbandDepositCents;
   const effectiveAmount = customDigits !== null ? Number(customDigits || '0') * 100 : amount;
@@ -135,10 +142,8 @@ export function BoxOfficeScreen({
       // no es pot sortir ni desvincular el terminal.
       if (priceChanged) await onPriceChanged();
     } catch (e) {
-      const uncertain = isStillUncertain(e, isRetry);
-      // Si no es pot esborrar, continua pendent: després d'un reinici reapareixeria igualment.
-      const settled = !uncertain && (await unconfirmedOperations.discard(op.id).then(() => true, () => false));
-      setUnconfirmed(settled ? null : op);
+      const uncertain = await unconfirmedOperations.failed(op.id, e, isRetry);
+      setUnconfirmed(unconfirmedOperations.has(op.id) ? op : null);
       setResult(uncertain ? uncertainResult(e) : errorResult(e, op.kind === 'topup' ? 'No s’ha pogut recarregar' : 'No s’ha pogut activar'));
       // El torn s'ha tancat (p. ex. des del backoffice): es torna a la pantalla de caixa.
       if (e instanceof ApiRequestError && e.error.code === 'SHIFT_NOT_OPEN') void loadShift();
@@ -264,9 +269,11 @@ export function BoxOfficeScreen({
               <View style={[local.card, { marginTop: 18, gap: 12 }]}>
                 <Text style={[ui.text, { color: colors.warn, textAlign: 'center' }]}>
                   {unconfirmed.kind === 'topup' ? 'Recàrrega' : 'Activació'} de {formatEuros(unconfirmed.amountCents)} en{' '}
-                  {METHOD_LABELS[unconfirmed.method]} sense confirmar. Repeteix-la: si ja s’havia registrat, no es duplicarà.
+                  {METHOD_LABELS[unconfirmed.method]} {PENDING_TEXT[unrepeatable ?? 'uncertain']}
                 </Text>
-                <BigButton label="Repeteix" tone="accent" busy={busy} onPress={() => void send(unconfirmed)} style={{ minHeight: 80 }} />
+                {!unrepeatable && (
+                  <BigButton label="Repeteix" tone="accent" busy={busy} onPress={() => void send(unconfirmed)} style={{ minHeight: 80 }} />
+                )}
                 <BigButton label="Descarta" tone="ghost" disabled={busy} onPress={() => discard(unconfirmed)} />
               </View>
             ) : (

@@ -82,6 +82,9 @@ export interface BoxOfficeOperation {
   method: 'cash' | 'card';
 }
 
+/** Per què una operació pendent només es pot descartar: el servidor l'ha rebutjada, o consta amb altres dades. */
+export type Unrepeatable = 'rejected' | 'conflict';
+
 const STORAGE_KEY = 'cashless.boxOffice.unconfirmed';
 
 /** Comprova cada camp amb les mateixes regles que l'API. */
@@ -115,6 +118,7 @@ function parseOperations(raw: string): BoxOfficeOperation[] {
 export class UnconfirmedOperations {
   private items: BoxOfficeOperation[] = [];
   private loaded: Promise<void> | null = null;
+  private readonly blocked = new Map<string, Unrepeatable>();
   /** Els canvis es fan d'un en un: cada canvi parteix de l'estat que ha deixat l'anterior. */
   private lock: Promise<void> = Promise.resolve();
 
@@ -167,6 +171,25 @@ export class UnconfirmedOperations {
     });
   }
 
+  unrepeatable(id: string): Unrepeatable | null {
+    return this.blocked.get(id) ?? null;
+  }
+
+  /**
+   * Anota l'error d'un intent i, si el servidor l'ha rebutjat, treu l'operació. Retorna si el resultat és incert.
+   * Si no es pot esborrar, continua pendent (després d'un reinici reapareixeria), però només per descartar-la.
+   */
+  async failed(id: string, error: unknown, wasUncertain: boolean): Promise<boolean> {
+    const uncertain = isStillUncertain(error, wasUncertain);
+    if (!uncertain) {
+      this.blocked.set(id, 'rejected');
+      await this.discard(id).catch(() => undefined);
+    } else if (error instanceof ApiRequestError && error.error.code === 'MOVEMENT_CONFLICT') {
+      this.blocked.set(id, 'conflict');
+    }
+    return uncertain;
+  }
+
   /**
    * Treu una operació que potser no s'ha registrat (descartada o rebutjada). Falla i la conserva si no es pot desar:
    * si reaparegués després d'un reinici, repetir-la la registraria.
@@ -176,6 +199,7 @@ export class UnconfirmedOperations {
       const items = this.items.filter((o) => o.id !== id);
       await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(items));
       this.items = items;
+      this.blocked.delete(id);
     });
   }
 

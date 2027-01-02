@@ -39,7 +39,7 @@ El terminal MUST NOT donar per descartada una operació sense confirmar si no ha
 #### Scenario: El mòbil no pot esborrar una operació rebutjada
 - **GIVEN** una recàrrega que el servidor rebutja i un mòbil que no pot escriure
 - **WHEN** arriba el rebuig
-- **THEN** es mostra el motiu del rebuig i la recàrrega continua sense confirmar fins que es pugui descartar
+- **THEN** es mostra el motiu del rebuig, i la recàrrega queda pendent només per descartar-la: no es pot repetir
 
 ### Requirement: Errors en repetir una operació de taquilla incerta
 En repetir una recàrrega o activació incerta, el terminal SHALL donar-la per no registrada només si la resposta és un error de negoci que l’API retorna després de comprovar-ne l’identificador.
@@ -52,7 +52,7 @@ En repetir una recàrrega o activació incerta, el terminal SHALL donar-la per n
 #### Scenario: Identificador ja registrat amb altres dades
 - **GIVEN** una recàrrega sense confirmar
 - **WHEN** es repeteix i l’API respon `MOVEMENT_CONFLICT`
-- **THEN** continua sense confirmar, i la pantalla demana no tornar a cobrar, mirar els moviments i avisar el responsable
+- **THEN** continua pendent, no es pot tornar a repetir, i la pantalla demana no tornar a cobrar, mirar els moviments i avisar el responsable
 
 #### Scenario: Resposta que no és de l’API
 - **GIVEN** una recàrrega sense confirmar
