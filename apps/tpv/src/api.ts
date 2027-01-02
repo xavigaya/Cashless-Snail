@@ -23,12 +23,35 @@ const TIMEOUT_MS = 10_000;
 const RETRIES = 2;
 
 export class ApiRequestError extends Error {
-  constructor(readonly error: ApiError) {
+  constructor(
+    readonly error: ApiError,
+    /** Un intent anterior de la mateixa petició es va quedar sense resposta. */
+    readonly earlierAttemptLost = false,
+  ) {
     super(error.message);
   }
 
+  /** No s'ha rebut cap resposta completa. */
   get isNetwork(): boolean {
     return this.error.statusCode === 0;
+  }
+
+  /** El servidor no està disponible: sense resposta, o el proveïdor respon 502, 503 o 504. */
+  get isUnavailable(): boolean {
+    return [0, 502, 503, 504].includes(this.error.statusCode);
+  }
+
+  /** No se sap si el servidor ha registrat l'operació. */
+  get isUncertain(): boolean {
+    return this.isNetwork || this.error.statusCode >= 500;
+  }
+
+  /**
+   * El llibre ha rebutjat l'operació. Abans de rebutjar-la mira si l'identificador ja existeix,
+   * així que aquests errors demostren que no estava registrada.
+   */
+  get provesNotRecorded(): boolean {
+    return [409, 422].includes(this.error.statusCode) || this.error.code === 'WRISTBAND_NOT_FOUND';
   }
 }
 
@@ -120,7 +143,8 @@ export class TpvApi {
       try {
         return await this.once<T>(method, path, body);
       } catch (error) {
-        if (!(error instanceof ApiRequestError) || !error.isNetwork) throw error;
+        if (!(error instanceof ApiRequestError)) throw error;
+        if (!error.isNetwork) throw lastError ? new ApiRequestError(error.error, true) : error;
         lastError = error;
         await new Promise((r) => setTimeout(r, 400 * (i + 1)));
       }
@@ -137,6 +161,7 @@ export class TpvApi {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
     let response: Response;
+    let data: unknown;
     try {
       response = await fetch(`${this.apiUrl.replace(/\/$/, '')}${path}`, {
         method,
@@ -144,14 +169,18 @@ export class TpvApi {
         body: body === undefined ? undefined : JSON.stringify(body),
         signal: controller.signal,
       });
+      // Una resposta correcta amb el cos tallat és com no haver-la rebut. En un error, el cos és opcional.
+      data = response.ok ? await response.json() : await response.json().catch(() => undefined);
     } catch {
       throw new ApiRequestError({ statusCode: 0, code: 'INTERNAL_ERROR', message: 'Sense connexió amb el servidor' });
     } finally {
       clearTimeout(timer);
     }
-    const data = (await response.json().catch(() => undefined)) as unknown;
     if (!response.ok) {
-      throw new ApiRequestError((data as ApiError | undefined) ?? { statusCode: response.status, code: 'INTERNAL_ERROR', message: `Error ${response.status}` });
+      // L'estat és sempre el de la resposta: els errors del proveïdor no porten el nostre format.
+      const body = data as Partial<ApiError> | null | undefined;
+      const known = typeof body?.statusCode === 'number' ? (body as ApiError) : { code: 'INTERNAL_ERROR' as const, message: `Error ${response.status}` };
+      throw new ApiRequestError({ ...known, statusCode: response.status });
     }
     return data as T;
   }

@@ -148,6 +148,9 @@ importers:
       '@types/react':
         specifier: ~19.1.0
         version: 19.1.17
+      esbuild:
+        specifier: ^0.28.0
+        version: 0.28.2
       typescript:
         specifier: ~5.9.0
         version: 5.9.3

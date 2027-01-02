@@ -34,6 +34,7 @@ jobs:
       - run: pnpm build:shared
       - run: pnpm typecheck
       - run: pnpm --filter @cashless/shared test
+      - run: pnpm --filter @cashless/tpv test
       - name: Proves amb el servidor local (Node)
         run: pnpm test
         env:

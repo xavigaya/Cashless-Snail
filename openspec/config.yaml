@@ -1,0 +1,35 @@
+schema: spec-driven
+
+context: |
+  Language: Catalan
+  All artifacts must be written in Catalan.
+  Keep OpenSpec structural headings and SHALL/MUST keywords in English.
+
+  Projecte: Cashless Snail, pagaments amb polsera NFC o QR per a esdeveniments.
+  Regles del domini i de l'arquitectura: CLAUDE.md. Estat actual i riscos: docs/revisio/estat-actual.md.
+  Decisions preses i pendents: docs/revisio/decisions.md. Pla de prova: docs/revisio/pla-pilot.md.
+  openspec/specs descriu només comportament verificat a main. Les millores van a openspec/changes i
+  no s'implementen ni s'incorporen a les specs fins que la persona responsable les aprova.
+skillsScope: project
+
+# Per-artifact rules (optional)
+# Add custom rules for specific artifacts.
+# Example:
+#   rules:
+#     proposal:
+#       - Keep proposals under 500 words
+#       - Always state what is out of scope
+#     tasks:
+#       - Break tasks into chunks of max 2 hours
+
+# Per-operation guidance (optional)
+# Add advisory guidance for how apply and archive work should be conducted.
+# This is separate from artifact rules above.
+# Example:
+#   operations:
+#     apply:
+#       guidance:
+#         - Keep test summaries concise
+#     archive:
+#       guidance:
+#         - Summarize the archive outcome before finishing

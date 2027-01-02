@@ -39,8 +39,8 @@ export default function App() {
       await saveContext(context);
       setState({ stage: 'paired', api, context, session });
     } catch (e) {
-      // Sense xarxa: es continua amb el context desat, per poder vendre sense connexió.
-      if (e instanceof ApiRequestError && e.isNetwork) {
+      // Sense servidor: es continua amb el context desat, per poder vendre sense connexió.
+      if (e instanceof ApiRequestError && e.isUnavailable) {
         const cached = await loadContext();
         if (cached) {
           setState({ stage: 'paired', api, context: cached, session });
