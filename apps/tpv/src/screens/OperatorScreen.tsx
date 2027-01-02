@@ -51,7 +51,11 @@ export function OperatorScreen({
         {header}
         <View style={local.body}>
           <Text style={ui.title}>Qui ets?</Text>
-          {context.event.status !== 'active' && <Text style={[ui.error, { textAlign: 'left' }]}>L’esdeveniment no està actiu: encara no es pot operar.</Text>}
+          {context.event.status !== 'active' && <Text style={[ui.error, { textAlign: 'left' }]}>{context.event.status === 'draft'
+              ? 'L’esdeveniment no està actiu: encara no es pot operar'
+              : context.pointOfSale.kind === 'box_office'
+                ? 'Esdeveniment tancat: només es pot retornar saldo, dins del període de devolució'
+                : 'Esdeveniment tancat: ja no es pot vendre'}.</Text>}
           <FlatList
             data={context.operators}
             keyExtractor={(o) => o.id}
