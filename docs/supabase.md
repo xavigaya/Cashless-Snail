@@ -157,7 +157,7 @@ node scripts/copia/copia.mjs comprova E:\cashless-2027-08-14-093000-a1b2.copia
 
 Es restaura sempre en un projecte **nou**, mai sobre el de producció:
 
-1. Crea un projecte nou a Supabase ([pas 1](#1-crea-el-projecte-a-supabase)). El pla gratuït en permet dos d’actius.
+1. Crea un projecte nou a Supabase ([pas 1](#1-crea-el-projecte-a-supabase)). El pla gratuït en permet dos d’actius. Ha de fer servir PostgreSQL 17 o posterior, com l’original: en una versió anterior, la restauració falla sense modificar res.
 2. Restaura-hi la còpia. L’ordre demana la cadena i la contrasenya del projecte **nou**, i rebutja una base de dades que ja tingui taules:
 
    ```powershell

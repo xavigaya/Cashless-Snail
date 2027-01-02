@@ -27,4 +27,5 @@ Separat de `desplegament-despres-de-proves` perquè toca dades personals i econ�
 - [Durant la comprovació, les dades són uns segons sense xifrar al disc de l’ordinador] → el servidor temporal només escolta en aquest ordinador, té una contrasenya d’un sol ús i s’esborra en acabar.
 - [La còpia es processa sencera a la memòria] → acceptat: la base de dades ocupa 12 MB i el pla gratuït la limita a 500 MB. Amb un pla superior caldria processar-la per parts.
 - [Si l’ordinador s’apaga de cop durant la comprovació, les dades temporals queden al disc] → s’esborren a mà: carpetes `cashless-pg-*` de la carpeta temporal.
+- [Dues còpies simultànies podrien tenir el mateix nom] → acceptat: haurien de coincidir el segon i una part aleatòria.
 - [Els binaris de PostgreSQL per a Windows no porten signatura digital] → es baixen per HTTPS de la web de distribució oficial.
