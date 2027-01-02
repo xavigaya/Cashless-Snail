@@ -18,6 +18,7 @@ try {
     format: 'cjs',
     alias: {
       'expo-crypto': join(here, 'stubs/expo-crypto.ts'),
+      'expo-secure-store': join(here, 'stubs/expo-secure-store.ts'),
       '@react-native-async-storage/async-storage': join(here, 'stubs/async-storage.ts'),
     },
     logLevel: 'error',

@@ -39,7 +39,7 @@ El terminal MUST NOT donar per descartada una operació sense confirmar si no ha
 #### Scenario: El mòbil no pot esborrar una operació rebutjada
 - **GIVEN** una recàrrega que el servidor rebutja i un mòbil que no pot escriure
 - **WHEN** arriba el rebuig
-- **THEN** es mostra el motiu del rebuig, i la recàrrega queda pendent només per descartar-la: no es pot repetir
+- **THEN** es mostra el motiu del rebuig, i la recàrrega queda pendent només per descartar-la: no es pot repetir, tampoc després de reiniciar l’app
 
 ### Requirement: Errors en repetir una operació de taquilla incerta
 En repetir una recàrrega o activació incerta, el terminal SHALL donar-la per no registrada només si la resposta és un error de negoci que l’API retorna després de comprovar-ne l’identificador.

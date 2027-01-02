@@ -8,6 +8,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { isValidCode, topupSchema, type WristbandRef } from '@cashless/shared';
 import { ApiRequestError } from './api';
 import { wristbandKey } from './offline';
+import { loadBlocked, saveBlocked } from './storage';
 
 /**
  * Indica si, després d'aquest error, l'operació encara podria estar registrada.
@@ -118,7 +119,7 @@ function parseOperations(raw: string): BoxOfficeOperation[] {
 export class UnconfirmedOperations {
   private items: BoxOfficeOperation[] = [];
   private loaded: Promise<void> | null = null;
-  private readonly blocked = new Map<string, Unrepeatable>();
+  private blocked = new Map<string, Unrepeatable>();
   /** Els canvis es fan d'un en un: cada canvi parteix de l'estat que ha deixat l'anterior. */
   private lock: Promise<void> = Promise.resolve();
 
@@ -128,7 +129,9 @@ export class UnconfirmedOperations {
       try {
         const raw = await AsyncStorage.getItem(STORAGE_KEY);
         // Només l'absència de dades vol dir que no hi ha res pendent.
-        this.items = raw === null ? [] : parseOperations(raw);
+        const items = raw === null ? [] : parseOperations(raw);
+        if (items.length > 0) this.blocked = await loadBlocked();
+        this.items = items;
       } catch (error) {
         this.loaded = null;
         throw error;
@@ -181,13 +184,15 @@ export class UnconfirmedOperations {
    */
   async failed(id: string, error: unknown, wasUncertain: boolean): Promise<boolean> {
     const uncertain = isStillUncertain(error, wasUncertain);
-    if (!uncertain) {
-      this.blocked.set(id, 'rejected');
-      await this.discard(id).catch(() => undefined);
-    } else if (error instanceof ApiRequestError && error.error.code === 'MOVEMENT_CONFLICT') {
-      this.blocked.set(id, 'conflict');
-    }
+    if (!uncertain) await this.discard(id).catch(() => this.block(id, 'rejected'));
+    else if (error instanceof ApiRequestError && error.error.code === 'MOVEMENT_CONFLICT') await this.block(id, 'conflict');
     return uncertain;
+  }
+
+  private async block(id: string, reason: Unrepeatable): Promise<void> {
+    this.blocked.set(id, reason);
+    // Si tampoc no es pot desar aquí, el bloqueig dura fins que es tanqui l'app.
+    await saveBlocked(this.blocked).catch(() => undefined);
   }
 
   /**
@@ -199,7 +204,8 @@ export class UnconfirmedOperations {
       const items = this.items.filter((o) => o.id !== id);
       await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(items));
       this.items = items;
-      this.blocked.delete(id);
+      // Si no es pot esborrar l'anotació, no fa nosa: l'identificador no es torna a fer servir.
+      if (this.blocked.delete(id)) await saveBlocked(this.blocked).catch(() => undefined);
     });
   }
 

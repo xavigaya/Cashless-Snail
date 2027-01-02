@@ -6,6 +6,7 @@ const KEYS = {
   apiUrl: 'cashless.apiUrl',
   terminalToken: 'cashless.terminalToken',
   session: 'cashless.operatorSession',
+  blocked: 'cashless.boxOffice.blocked',
 };
 
 export interface StoredTerminal {
@@ -49,4 +50,18 @@ export async function loadSession(): Promise<OperatorSession | null> {
 
 export async function clearSession(): Promise<void> {
   await SecureStore.deleteItemAsync(KEYS.session).catch(() => undefined);
+}
+
+/**
+ * Operacions de taquilla que només es poden descartar. Es desen aquí, i no amb les operacions, perquè cal
+ * anotar-les justament quan l'emmagatzematge normal no deixa esborrar-les.
+ */
+export async function loadBlocked(): Promise<Map<string, 'rejected' | 'conflict'>> {
+  const raw = await SecureStore.getItemAsync(KEYS.blocked);
+  return new Map(raw === null ? [] : (JSON.parse(raw) as [string, 'rejected' | 'conflict'][]));
+}
+
+export async function saveBlocked(blocked: Map<string, 'rejected' | 'conflict'>): Promise<void> {
+  if (blocked.size === 0) await SecureStore.deleteItemAsync(KEYS.blocked);
+  else await SecureStore.setItemAsync(KEYS.blocked, JSON.stringify([...blocked]));
 }

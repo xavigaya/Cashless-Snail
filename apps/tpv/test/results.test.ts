@@ -6,6 +6,7 @@ import { isStillUncertain, SaleAttempts, UnconfirmedOperations, type BoxOfficeOp
 import { activationResult, discardErrorResult, errorResult, uncertainResult } from '../src/feedback';
 import { offlineQueue } from '../src/offline';
 import { broken, data } from './stubs/async-storage';
+import { brokenSecure, secureData } from './stubs/expo-secure-store';
 
 const ref = { uid: '04A23B11' };
 const json = (status: number, body: unknown) => async () => Response.json(body, { status });
@@ -257,6 +258,44 @@ test('taquilla: una operació rebutjada que no es pot esborrar, o en conflicte, 
   await ops.add(topup);
   assert.equal(await ops.failed(OP_1, rejected('MAX_BALANCE_EXCEEDED'), true), false);
   assert.equal(ops.has(OP_1), false);
+});
+
+test('taquilla: després d’un reinici, una operació rebutjada o en conflicte tampoc no es pot repetir', async () => {
+  const conflict = { ...topup, id: OP_2, wristband: { uid: '04FFFFFF' }, code: 'KJHGFEDCBA' };
+  const ops = new UnconfirmedOperations();
+  await ops.add(topup);
+  await ops.add(conflict);
+  broken.write = true;
+  try {
+    await ops.failed(OP_1, rejected('MAX_BALANCE_EXCEEDED'), true);
+  } finally {
+    broken.write = false;
+  }
+  await ops.failed(OP_2, rejected('MOVEMENT_CONFLICT', 409), true);
+
+  const restarted = new UnconfirmedOperations();
+  await restarted.load();
+  assert.equal(restarted.has(OP_1), true);
+  assert.equal(restarted.unrepeatable(OP_1), 'rejected');
+  assert.equal(restarted.unrepeatable(OP_2), 'conflict');
+
+  // Si no es pot saber quines estan bloquejades, no es pot operar.
+  const unreadable = new UnconfirmedOperations();
+  brokenSecure.read = true;
+  try {
+    await assert.rejects(unreadable.load());
+  } finally {
+    brokenSecure.read = false;
+  }
+  await unreadable.load();
+  assert.equal(unreadable.unrepeatable(OP_1), 'rejected');
+
+  await restarted.discard(OP_1);
+  await restarted.discard(OP_2);
+  const again = new UnconfirmedOperations();
+  await again.load();
+  assert.equal(again.has(OP_1) || again.has(OP_2), false);
+  assert.equal(secureData.size, 0);
 });
 
 // El llibre els retorna després de mirar l'identificador: demostren que l'operació no estava registrada.
