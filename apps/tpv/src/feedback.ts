@@ -1,13 +1,13 @@
 /** Converteix errors de l'API en missatges clars per a la pantalla de resultat. */
 import { formatEuros, type Movement } from '@cashless/shared';
 import { ApiRequestError } from './api';
-import { isStillUncertain, type BoxOfficeOperation, type ReadingKind } from './attempts';
+import { isStillUncertain, type BoxOfficeOperation, type ReadingKind, type Unrepeatable } from './attempts';
 import type { ResultState } from './components';
 
 export const METHOD_LABELS = { cash: 'efectiu', card: 'targeta' } as const;
 
 /** Els avisos i els errors s'han de llegir: només es tanca sol un resultat correcte sense avís. */
-export const closesAlone = (result: ResultState): boolean => result.ok && !result.warn;
+export const closesAlone = (result: ResultState): boolean => result.ok && !result.warn && !result.stays;
 
 export const VOID_UNCERTAIN_TEXT = 'Sense confirmar: no sabem si s’ha anul·lat. Torna-ho a provar: els diners no es retornaran dues vegades.';
 
@@ -26,10 +26,46 @@ export function voidFailure(
   return { done: null, uncertain: false, message: error instanceof Error ? error.message : 'No s’ha pogut anul·lar' };
 }
 
+const PENDING_TEXT: Record<'charge' | 'refund', Record<'uncertain' | Unrepeatable, string>> = {
+  charge: {
+    uncertain: 'sense confirmar. Repeteix-la: si ja s’havia registrat, no es duplicarà.',
+    rejected: 'rebutjada. No cobris res. El mòbil no l’ha pogut esborrar: descarta-la per continuar.',
+    conflict: 'que ja consta al servidor amb altres dades. No tornis a cobrar i no la descartis fins que el responsable n’hagi mirat els moviments.',
+  },
+  refund: {
+    uncertain: 'sense confirmar. Encara no lliuris diners. Repeteix-la: si ja s’havia registrat, no es duplicarà.',
+    rejected: 'rebutjada. No lliuris diners. El mòbil no l’ha pogut esborrar: descarta-la per continuar.',
+    conflict: 'que ja consta al servidor amb altres dades. No lliuris diners i no la descartis fins que el responsable n’hagi mirat els moviments.',
+  },
+};
+
+/** Estat d'una operació pendent, a continuació del tipus i l'import. */
+export const pendingText = (kind: BoxOfficeOperation['kind'], state: 'uncertain' | Unrepeatable): string =>
+  PENDING_TEXT[kind === 'refund' ? 'refund' : 'charge'][state];
+
+export const discardText = (kind: BoxOfficeOperation['kind']): string =>
+  kind === 'refund'
+    ? 'Pot ser que ja estigui registrada. Si després la polsera surt amb el saldo a zero, avisa el responsable abans de lliurar diners. Vols descartar-la?'
+    : 'Pot ser que ja estigui registrada. Mira el saldo de la polsera abans de tornar a cobrar. Vols descartar-la?';
+
+/** Devolució confirmada: es lliura l'import que ha registrat el servidor. */
+export function refundResult(movement: Pick<Movement, 'amountCents'>, alreadyRecorded: boolean): ResultState {
+  const give = `Lliura ${formatEuros(movement.amountCents)} en efectiu`;
+  return {
+    ok: true,
+    stays: true,
+    title: 'Saldo retornat',
+    detail: alreadyRecorded ? `${give} només si encara no ho havies fet: ja havia quedat registrada i no s’ha repetit.` : give,
+  };
+}
+
 /** No se sap si l'operació s'ha registrat: cal repetir-la igual, perquè el servidor la reconegui. */
-export function uncertainResult(error: unknown): ResultState {
-  if (error instanceof ApiRequestError && error.error.code === 'MOVEMENT_CONFLICT') return conflictResult();
+export function uncertainResult(error: unknown, kind?: BoxOfficeOperation['kind']): ResultState {
+  if (error instanceof ApiRequestError && error.error.code === 'MOVEMENT_CONFLICT') return conflictResult(kind);
   const cause = error instanceof ApiRequestError && !error.isUncertain ? ` (${error.message})` : '';
+  if (kind === 'refund') {
+    return { ok: false, title: 'Sense confirmar', detail: `Encara no lliuris diners: no sabem si s’ha registrat${cause}. Repeteix-ho amb la mateixa polsera, i no es retornarà dues vegades.` };
+  }
   return {
     ok: false,
     title: 'Sense confirmar',
@@ -48,7 +84,7 @@ export function sameReadingResult(expected: ReadingKind): ResultState {
 
 /** El dispositiu no pot desar o llegir les operacions de taquilla: no s'ha enviat res. */
 export function storageErrorResult(): ResultState {
-  return { ok: false, title: 'No s’ha enviat', detail: 'El mòbil no pot accedir a les operacions desades. No cobris res. Torna-ho a provar; si continua igual, fes servir un altre mòbil i avisa el responsable.' };
+  return { ok: false, title: 'No s’ha enviat', detail: 'El mòbil no pot accedir a les operacions desades. No cobris ni lliuris diners. Torna-ho a provar; si continua igual, fes servir un altre mòbil i avisa el responsable.' };
 }
 
 /** El descart no s'ha pogut desar: l'operació continua sense confirmar. */
@@ -61,11 +97,11 @@ export function discardErrorResult(): ResultState {
 }
 
 /** L'identificador ja consta amb altres dades: repetir-ho no ho resoldrà mai. */
-function conflictResult(): ResultState {
+function conflictResult(kind?: BoxOfficeOperation['kind']): ResultState {
   return {
     ok: false,
     title: 'Cal revisar-ho',
-    detail: 'Aquesta operació ja consta al servidor amb altres dades. No tornis a cobrar: avisa el responsable perquè en miri els moviments.',
+    detail: 'Aquesta operació ja consta al servidor amb altres dades. ' + (kind === 'refund' ? 'No lliuris diners' : 'No tornis a cobrar') + ': avisa el responsable perquè en miri els moviments.',
   };
 }
 
@@ -122,6 +158,14 @@ export function errorResult(error: unknown, fallback = 'No s’ha pogut fer l’
       return conflictResult();
     case 'SHIFT_NOT_OPEN':
       return { ok: false, title: 'Caixa tancada', detail: error.message };
+    case 'REFUNDS_NOT_OPEN':
+      return { ok: false, title: 'Ara no es retorna saldo', detail: error.message };
+    case 'NOTHING_TO_REFUND': {
+      const { feeCents = 0 } = (error.error.details ?? {}) as { feeCents?: number };
+      return { ok: false, title: 'Cap saldo per retornar', detail: feeCents > 0 ? `El saldo pagat no supera el cost de la devolució (${formatEuros(feeCents)})` : 'La polsera no té saldo pagat' };
+    }
+    case 'REFUND_CHANGED':
+      return { ok: false, title: 'L’import ha canviat', detail: 'No s’ha registrat res i no has de lliurar diners. Mira l’import nou abans de tornar-ho a provar.' };
     case 'EVENT_NOT_ACTIVE':
       return { ok: false, title: 'Esdeveniment no actiu', detail: error.message };
     default:

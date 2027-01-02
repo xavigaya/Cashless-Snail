@@ -1,5 +1,5 @@
 /**
- * Taquilla: activar polseres i recarregar saldo.
+ * Taquilla: activar polseres, recarregar saldo i retornar el que sobra.
  * Flux: llegir la polsera → (activar-la si és nova) → triar import i forma de pagament → recarregar.
  *
  * Tot el que es cobra va dins d'un torn de caixa: l'operador l'obre amb el fons de canvi
@@ -7,21 +7,22 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { formatCode, formatEuros, type Balance, type CashShift, type OperatorSession, type TerminalContext, type WristbandRef } from '@cashless/shared';
+import { formatCode, formatEuros, type Balance, type CashShift, type OperatorSession, type RefundQuote, type TerminalContext, type WristbandRef } from '@cashless/shared';
 import { ApiRequestError, newOperationId, type TpvApi } from '../api';
 import { BigButton, ErrorText, Header, NumberPad, ResultOverlay, Screen, styles as ui, type ResultState } from '../components';
 import { unconfirmedOperations, type BoxOfficeOperation } from '../attempts';
-import { activationResult, discardErrorResult, errorResult, METHOD_LABELS, storageErrorResult, uncertainResult } from '../feedback';
+import { activationResult, discardErrorResult, discardText, errorResult, METHOD_LABELS, pendingText, refundResult, storageErrorResult, uncertainResult } from '../feedback';
 import { colors, sizes } from '../theme';
 import { WristbandReader } from '../WristbandReader';
 
 const QUICK_AMOUNTS = [500, 1000, 2000, 5000];
 
-const PENDING_TEXT = {
-  uncertain: 'sense confirmar. Repeteix-la: si ja s’havia registrat, no es duplicarà.',
-  rejected: 'rebutjada. No cobris res. El mòbil no l’ha pogut esborrar: descarta-la per continuar.',
-  conflict: 'que ja consta al servidor amb altres dades. No tornis a cobrar i no la descartis fins que el responsable n’hagi mirat els moviments.',
-} as const;
+const OPERATION_LABELS: Record<BoxOfficeOperation['kind'], string> = { topup: 'Recàrrega', activate: 'Activació', refund: 'Devolució' };
+const FAILED_TITLES: Record<BoxOfficeOperation['kind'], string> = {
+  topup: 'No s’ha pogut recarregar',
+  activate: 'No s’ha pogut activar',
+  refund: 'No s’ha pogut retornar',
+};
 
 type Current = { ref: WristbandRef; balance: Balance } | { ref: WristbandRef; balance: null };
 
@@ -58,6 +59,8 @@ export function BoxOfficeScreen({
   const [result, setResult] = useState<ResultState | null>(null);
   // Operació d'aquesta polsera que no s'ha pogut confirmar: cal repetir-la o descartar-la abans de fer-ne cap altra.
   const [unconfirmed, setUnconfirmed] = useState<BoxOfficeOperation | null>(null);
+  /** Devolució que s'està ensenyant, pendent que la persona l'accepti. */
+  const [quote, setQuote] = useState<RefundQuote | null>(null);
 
   const [shift, setShift] = useState<ShiftState>({ kind: 'loading' });
 
@@ -85,6 +88,7 @@ export function BoxOfficeScreen({
     // Mentre es llegeix la polsera nova no es pot operar amb l'anterior.
     setCurrent(null);
     setUnconfirmed(null);
+    setQuote(null);
     setBusy(true);
     const show = (balance: Balance | null) => {
       setCurrent({ ref, balance });
@@ -102,6 +106,21 @@ export function BoxOfficeScreen({
     } catch (e) {
       if (e instanceof ApiRequestError && e.error.code === 'WRISTBAND_NOT_FOUND') show(null);
       else setResult(errorResult(e, 'No s’ha pogut llegir la polsera'));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  /** Demana al servidor què es retornaria ara i ho mostra. Encara no registra res. */
+  async function askRefund(ref: WristbandRef) {
+    setBusy(true);
+    try {
+      const next = await api.refundQuote(ref);
+      setCurrent({ ref, balance: next.balance });
+      setQuote(next);
+    } catch (e) {
+      setQuote(null);
+      setResult(errorResult(e, FAILED_TITLES.refund));
     } finally {
       setBusy(false);
     }
@@ -126,6 +145,10 @@ export function BoxOfficeScreen({
         const res = await api.topup(op.id, op.wristband, op.amountCents, op.method);
         balance = res.balance;
         success = topupResult(op, balance, isRetry && res.replayed);
+      } else if (op.kind === 'refund') {
+        const res = await api.refund(op.id, op.wristband, op.paidCents!, op.paidCents! - op.amountCents);
+        balance = res.balance;
+        success = refundResult(res.movement, isRetry && res.replayed);
       } else {
         const res = await api.activate(op.id, op.wristband, op.method);
         balance = res.balance;
@@ -135,6 +158,7 @@ export function BoxOfficeScreen({
       }
       await unconfirmedOperations.remove(op.id);
       setUnconfirmed(null);
+      setQuote(null);
       setCustomDigits(null);
       setCurrent({ ref: op.wristband, balance });
       setResult(success);
@@ -144,7 +168,10 @@ export function BoxOfficeScreen({
     } catch (e) {
       const uncertain = await unconfirmedOperations.failed(op.id, e, isRetry);
       setUnconfirmed(unconfirmedOperations.has(op.id) ? op : null);
-      setResult(uncertain ? uncertainResult(e) : errorResult(e, op.kind === 'topup' ? 'No s’ha pogut recarregar' : 'No s’ha pogut activar'));
+      if (op.kind === 'refund') setQuote(null);
+      setResult(uncertain ? uncertainResult(e, op.kind) : errorResult(e, FAILED_TITLES[op.kind]));
+      // Es torna a ensenyar amb l'import nou: la persona l'ha de tornar a acceptar.
+      if (!uncertain && e instanceof ApiRequestError && e.error.code === 'REFUND_CHANGED') await askRefund(op.wristband);
       // El torn s'ha tancat (p. ex. des del backoffice): es torna a la pantalla de caixa.
       if (e instanceof ApiRequestError && e.error.code === 'SHIFT_NOT_OPEN') void loadShift();
     } finally {
@@ -166,7 +193,7 @@ export function BoxOfficeScreen({
     };
   }
 
-  const start = (kind: BoxOfficeOperation['kind'], amountCents: number) =>
+  const start = (kind: BoxOfficeOperation['kind'], amountCents: number, paidCents?: number) =>
     void send({
       id: newOperationId(),
       terminalId: context.terminal.id,
@@ -174,7 +201,7 @@ export function BoxOfficeScreen({
       wristband: current!.ref,
       code: current!.balance?.code ?? null,
       amountCents,
-      method,
+      ...(kind === 'refund' ? { paidCents, method: 'cash' as const } : { method }),
     });
   const activate = () => start('activate', price + deposit);
   const topup = () => start('topup', effectiveAmount);
@@ -182,7 +209,7 @@ export function BoxOfficeScreen({
   const discard = (op: BoxOfficeOperation) =>
     Alert.alert(
       'Descartar l’operació',
-      'Pot ser que ja estigui registrada. Mira el saldo de la polsera abans de tornar a cobrar. Vols descartar-la?',
+      discardText(op.kind),
       [
         { text: 'Enrere', style: 'cancel' },
         {
@@ -273,13 +300,31 @@ export function BoxOfficeScreen({
             {unconfirmed ? (
               <View style={[local.card, { marginTop: 18, gap: 12 }]}>
                 <Text style={[ui.text, { color: colors.warn, textAlign: 'center' }]}>
-                  {unconfirmed.kind === 'topup' ? 'Recàrrega' : 'Activació'} de {formatEuros(unconfirmed.amountCents)} en{' '}
-                  {METHOD_LABELS[unconfirmed.method]} {PENDING_TEXT[unrepeatable ?? 'uncertain']}
+                  {OPERATION_LABELS[unconfirmed.kind]} de {formatEuros(unconfirmed.amountCents)} en{' '}
+                  {METHOD_LABELS[unconfirmed.method]} {pendingText(unconfirmed.kind, unrepeatable ?? 'uncertain')}
                 </Text>
                 {!unrepeatable && (
                   <BigButton label="Repeteix" tone="accent" busy={busy} onPress={() => void send(unconfirmed)} style={{ minHeight: 80 }} />
                 )}
                 <BigButton label="Descarta" tone="ghost" disabled={busy} onPress={() => discard(unconfirmed)} />
+              </View>
+            ) : quote ? (
+              <View style={[local.card, { marginTop: 18, gap: 12 }]}>
+                <Text style={[ui.text, { textAlign: 'center' }]}>
+                  Saldo {formatEuros(quote.paidCents)} · cost de la devolució {formatEuros(quote.feeCents)}
+                </Text>
+                <Text style={local.balance}>A lliurar {formatEuros(quote.amountCents)}</Text>
+                <Text style={[ui.muted, { textAlign: 'center' }]}>
+                  Pregunta a la persona si hi està d’acord. Lliura l’efectiu només quan surti confirmat.
+                </Text>
+                <BigButton
+                  label={`Retorna ${formatEuros(quote.amountCents)}`}
+                  tone="accent"
+                  busy={busy}
+                  onPress={() => start('refund', quote.amountCents, quote.paidCents)}
+                  style={{ minHeight: 80 }}
+                />
+                <BigButton label="Enrere" tone="ghost" disabled={busy} onPress={() => setQuote(null)} />
               </View>
             ) : (
               <>
@@ -328,6 +373,9 @@ export function BoxOfficeScreen({
                       onPress={topup}
                       style={{ marginTop: 20, minHeight: 80 }}
                     />
+                    {current.balance.paidCents > 0 && current.balance.status === 'active' && (
+                      <BigButton label="Retorna el saldo" tone="ghost" disabled={busy} onPress={() => void askRefund(current.ref)} style={{ marginTop: sizes.gap }} />
+                    )}
                   </>
                 )}
               </>
@@ -335,7 +383,10 @@ export function BoxOfficeScreen({
 
             <View style={[local.row, { marginTop: 20 }]}>
               <BigButton label="Una altra polsera" tone="ghost" disabled={busy} onPress={() => setReading(true)} style={{ flex: 1 }} />
-              <BigButton label="Acaba" tone="ghost" disabled={busy} onPress={() => setCurrent(null)} style={{ flex: 1 }} />
+              <BigButton label="Acaba" tone="ghost" disabled={busy} onPress={() => {
+                  setCurrent(null);
+                  setQuote(null);
+                }} style={{ flex: 1 }} />
             </View>
           </>
         )}

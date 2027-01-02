@@ -137,6 +137,18 @@ export function SummaryTab() {
               </td>
             </tr>
             <tr>
+              <td>Saldo retornat en efectiu</td>
+              <td className="num">
+                <Money cents={data.refundsCents} />
+              </td>
+            </tr>
+            <tr>
+              <td>Costos de devolució cobrats</td>
+              <td className="num">
+                <Money cents={data.refundFeesCents} />
+              </td>
+            </tr>
+            <tr>
               <td>Fiances en dipòsit</td>
               <td className="num">
                 <Money cents={data.depositsHeldCents} />

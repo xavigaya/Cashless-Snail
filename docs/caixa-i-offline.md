@@ -42,7 +42,7 @@ Tot el que es cobra a la taquilla (polseres, fiances i recàrregues) va dins d�
 
 **Efectiu esperat** = fons de canvi + efectiu cobrat durant el torn (polseres, fiances i recàrregues, menys devolucions i anul·lacions en efectiu).
 
-Si des del backoffice s’anul·la una recàrrega en efectiu mentre el seu torn és obert, l’anul·lació compta en aquell torn (els diners surten del mateix calaix). Si el torn ja s’ha tancat, l’anul·lació surt a la fila *Backoffice* del resum per jornada.
+Si des del backoffice s’anul·la una recàrrega en efectiu mentre el seu torn és obert, l’anul·lació compta en aquell torn (els diners surten del mateix calaix). Si s’anul·la una devolució, els diners tornen a sumar. Si el torn ja s’ha tancat, l’anul·lació surt a la fila *Backoffice* del resum per jornada.
 
 Al backoffice, a la pestanya **Caixa**:
 - **Torns:** taquiller, terminal, hores, fons, efectiu, targeta, esperat, comptat i diferència.
@@ -50,4 +50,21 @@ Al backoffice, a la pestanya **Caixa**:
 
 ## Saldo sobrant
 
-El saldo que no es gasta es queda a la polsera. Es pot fer servir en el següent esdeveniment de la **mateixa entitat**, després d’activar-hi la polsera.
+El saldo que no es gasta es queda a la polsera. Es pot fer servir en el següent esdeveniment de la **mateixa entitat**, després d’activar-hi la polsera, o retornar-se a la taquilla.
+
+### Retornar el saldo
+
+A *Configuració* es defineixen el **període** i el **cost** de cada devolució. Sense dates, no es retorna saldo.
+
+**Abans d’obrir el període:**
+1. Comprova que cap mòbil tingui vendes pendents d’enviar. Si una venda arriba després de la devolució, la polsera queda amb deute.
+2. Passa l’esdeveniment a *Tancat*, si ja no s’ha de vendre: les devolucions continuen funcionant.
+3. Prepara prou efectiu a la taquilla. El sistema no impedeix retornar més del que hi ha al calaix.
+4. Publica les condicions (període, cost i què passa amb el saldo no reclamat), validades per la gestoria o assessoria.
+
+**A la taquilla**, amb la caixa oberta i connexió:
+1. Llegeix la polsera i prem *Retorna el saldo*. La pantalla mostra el saldo, el cost i l’import a lliurar.
+2. Si la persona hi està d’acord, confirma-ho. **Lliura l’efectiu només quan surti «Saldo retornat».**
+3. Si surt «Sense confirmar», no lliuris diners: repeteix-ho amb la mateixa polsera. No es registrarà dues vegades.
+
+Es retorna tot el saldo pagat de cop i en efectiu, també si es va recarregar amb targeta. El saldo regal i el de les polseres bloquejades no es retornen. Una devolució feta per error només es pot anul·lar des del backoffice, a *Moviments*, quan la persona ha tornat l’efectiu.

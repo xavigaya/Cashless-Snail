@@ -20,6 +20,8 @@ function signedSum(method: 'cash' | 'card'): SQL<number> {
   return sql<number>`coalesce(sum(CASE
     WHEN ${movements.paymentMethod} <> ${method} THEN 0
     WHEN ${movements.type} IN ('topup', 'wristband_fee', 'deposit') THEN ${movements.amountCents}
+    -- Anul·lar una devolució (l'únic cobrament en efectiu que en torna el saldo) fa entrar els diners altre cop.
+    WHEN ${movements.type} = 'void' AND ${movements.paidDeltaCents} > 0 THEN ${movements.amountCents}
     WHEN ${movements.type} IN ('refund', 'deposit_return', 'void') THEN -${movements.amountCents}
     ELSE 0 END), 0)::int`;
 }

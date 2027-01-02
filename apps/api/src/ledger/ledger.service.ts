@@ -21,6 +21,8 @@ import {
   type MovementType,
   type OperationResult,
   type PaymentMethod,
+  type RefundInput,
+  type RefundQuote,
   type SaleInput,
   type TopupInput,
   type VoidInput,
@@ -142,7 +144,7 @@ export class LedgerService {
 
       const wallet = await this.lockWallet(tx, wristband.id, ctx.event.organizationId, false);
       this.assertWalletActive(wallet);
-      await this.assertActivated(tx, wallet, ctx);
+      await this.assertActivated(tx, wallet, ctx.event);
       if (wallet && wallet.paidCents < 0) {
         throw unprocessable('WRISTBAND_IN_DEBT', 'La polsera té un deute d’una venda sense connexió: cal recarregar-la a la taquilla', {
           debtCents: -wallet.paidCents,
@@ -286,7 +288,7 @@ export class LedgerService {
       const wristband = await this.requireActiveWristband(tx, input.wristband);
       const wallet = (await this.lockWallet(tx, wristband.id, ctx.event.organizationId, true))!;
       this.assertWalletActive(wallet);
-      await this.assertActivated(tx, wallet, ctx);
+      await this.assertActivated(tx, wallet, ctx.event);
 
       const resulting = wallet.paidCents + wallet.promoCents + input.amountCents;
       if (resulting > ctx.event.maxBalanceCents) {
@@ -304,6 +306,66 @@ export class LedgerService {
         paymentMethod: input.method,
         amountCents: input.amountCents,
         paidDeltaCents: input.amountCents,
+        vendorId: null,
+        clientCreatedAt: input.clientCreatedAt,
+      });
+
+      return { movement: await loadMovement(tx, input.id), balance: toBalance(wristband, updated, true), replayed: false };
+    });
+  }
+
+  // ---------------------------------------------------------------
+  // Devolució del saldo
+  // ---------------------------------------------------------------
+
+  async refundQuote(event: EventRow, ref: WristbandRef): Promise<RefundQuote> {
+    this.assertRefundsOpen(event);
+    const wristband = await this.requireActiveWristband(this.db, ref);
+    const [wallet] = await this.db
+      .select()
+      .from(wallets)
+      .where(and(eq(wallets.wristbandId, wristband.id), eq(wallets.organizationId, event.organizationId)))
+      .limit(1);
+    this.assertWalletActive(wallet ?? null);
+    await this.assertActivated(this.db, wallet ?? null, event);
+    const amountCents = this.refundableCents(event, wallet!);
+    return { balance: toBalance(wristband, wallet!, true), paidCents: wallet!.paidCents, feeCents: event.refundFeeCents, amountCents };
+  }
+
+  /** Retorna en efectiu tot el saldo pagat, menys el cost de gestió. El saldo regal no es toca. */
+  async refund(ctx: OperationContext, input: RefundInput): Promise<OperationResult> {
+    const requestHash = this.hash({
+      type: 'refund',
+      eventId: ctx.event.id,
+      wristband: input.wristband,
+      paidCents: input.paidCents,
+      feeCents: input.feeCents,
+    });
+
+    return this.idempotent(input.id, requestHash, (tx) => this.replaySingle(tx, input.id, ctx), async (tx) => {
+      this.assertRefundsOpen(ctx.event);
+      await this.assertShiftOpen(tx, ctx);
+      const wristband = await this.requireActiveWristband(tx, input.wristband);
+      const wallet = await this.lockWallet(tx, wristband.id, ctx.event.organizationId, false);
+      this.assertWalletActive(wallet);
+      await this.assertActivated(tx, wallet, ctx.event);
+
+      const amountCents = this.refundableCents(ctx.event, wallet!);
+      const { paidCents } = wallet!;
+      const feeCents = ctx.event.refundFeeCents;
+      if (input.paidCents !== paidCents || input.feeCents !== feeCents) {
+        throw unprocessable('REFUND_CHANGED', 'El saldo o el cost de la devolució han canviat', { paidCents, feeCents });
+      }
+
+      const updated = await this.applyDeltas(tx, wallet!, { paid: -paidCents });
+      await this.insertMovement(tx, ctx, wallet!, {
+        id: input.id,
+        requestHash,
+        type: 'refund',
+        paymentMethod: 'cash',
+        // La diferència entre el saldo que surt i l'efectiu lliurat és el cost de gestió.
+        amountCents,
+        paidDeltaCents: -paidCents,
         vendorId: null,
         clientCreatedAt: input.clientCreatedAt,
       });
@@ -498,8 +560,8 @@ export class LedgerService {
   }
 
   /** Per recarregar o comprar, la polsera s'ha d'haver activat (preu pagat) en aquest esdeveniment. */
-  private async assertActivated(tx: Tx, wallet: WalletRow | null, ctx: OperationContext): Promise<void> {
-    if (!wallet || !(await isActivatedInEvent(tx, wallet.id, ctx.event.id))) {
+  private async assertActivated(db: Queryable, wallet: WalletRow | null, event: EventRow): Promise<void> {
+    if (!wallet || !(await isActivatedInEvent(db, wallet.id, event.id))) {
       throw unprocessable('WRISTBAND_NOT_ACTIVATED', 'La polsera no està activada en aquest esdeveniment: cal activar-la a la taquilla');
     }
   }
@@ -538,8 +600,29 @@ export class LedgerService {
     }
   }
 
-  private async requireActiveWristband(tx: Tx, ref: WristbandRef): Promise<WristbandRow> {
-    const wristband = await this.findWristband(tx, ref);
+  /** Amb l'esdeveniment tancat també es retorna: així es poden aturar les vendes i continuar amb les devolucions. */
+  private assertRefundsOpen(event: EventRow): void {
+    if (event.status === 'draft') throw unprocessable('EVENT_NOT_ACTIVE', 'L’esdeveniment encara no està actiu');
+    const { refundsFrom: from, refundsUntil: until } = event;
+    if (!from || !until) throw unprocessable('REFUNDS_NOT_OPEN', 'Aquest esdeveniment no té devolucions de saldo');
+    const now = new Date();
+    if (now < from || now >= until) {
+      const date = (d: Date) => d.toLocaleString('ca-ES', { timeZone: 'Europe/Madrid', day: 'numeric', month: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+      throw unprocessable('REFUNDS_NOT_OPEN', `El saldo es retorna del ${date(from)} al ${date(until)}`);
+    }
+  }
+
+  /** Efectiu a lliurar. Falla si el saldo pagat no supera el cost. */
+  private refundableCents(event: EventRow, wallet: WalletRow): number {
+    const amountCents = wallet.paidCents - event.refundFeeCents;
+    if (amountCents <= 0) {
+      throw unprocessable('NOTHING_TO_REFUND', 'No hi ha prou saldo per retornar', { paidCents: wallet.paidCents, feeCents: event.refundFeeCents });
+    }
+    return amountCents;
+  }
+
+  private async requireActiveWristband(db: Queryable, ref: WristbandRef): Promise<WristbandRow> {
+    const wristband = await this.findWristband(db, ref);
     if (!wristband) throw new DomainError('WRISTBAND_NOT_FOUND', 'Polsera no registrada: cal activar-la a la taquilla', 404);
     if (wristband.status !== 'active') throw unprocessable('WRISTBAND_BLOCKED', 'Aquesta polsera està bloquejada');
     return wristband;

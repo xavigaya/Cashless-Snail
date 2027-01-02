@@ -310,6 +310,9 @@ const LEDGER_REJECTIONS: [ErrorCode, number][] = [
   ['MAX_BALANCE_EXCEEDED', 422],
   ['ALREADY_ACTIVATED', 422],
   ['SHIFT_NOT_OPEN', 422],
+  ['REFUNDS_NOT_OPEN', 422],
+  ['NOTHING_TO_REFUND', 422],
+  ['REFUND_CHANGED', 422],
 ];
 
 test('en repetir una operació incerta, un rebuig del llibre demostra que no estava registrada', () => {

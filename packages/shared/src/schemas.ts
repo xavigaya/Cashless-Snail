@@ -55,11 +55,25 @@ const eventBase = z.object({
   wristbandDepositCents: cents.default(0),
   maxBalanceCents: positiveCents.default(50000),
   offlineSaleLimitCents: cents.max(100000).default(2000),
+  /** Període en què es pot retornar el saldo; sense dates, no hi ha devolucions. */
+  refundsFrom: isoDate.nullable().default(null),
+  refundsUntil: isoDate.nullable().default(null),
+  /** Cost de gestió de cada devolució. */
+  refundFeeCents: cents.max(100000).default(0),
 });
+
+/** Motiu pel qual el període de devolució no és vàlid, o null. */
+export function refundPeriodError(from: Date | null, until: Date | null): string | null {
+  if ((from === null) !== (until === null)) return 'El període de devolució necessita l’inici i el final';
+  return from && until && until <= from ? 'El final del període de devolució ha de ser posterior a l’inici' : null;
+}
 
 export const createEventSchema = eventBase.refine((e) => e.endsAt > e.startsAt, {
   message: 'La data de final ha de ser posterior a la d’inici',
   path: ['endsAt'],
+}).superRefine((e, ctx) => {
+  const message = refundPeriodError(e.refundsFrom, e.refundsUntil);
+  if (message) ctx.addIssue({ code: z.ZodIssueCode.custom, message, path: ['refundsUntil'] });
 });
 export type CreateEventInput = z.infer<typeof createEventSchema>;
 
@@ -210,6 +224,19 @@ export const activationSchema = z.object({
   clientCreatedAt: isoDate.optional(),
 });
 export type ActivationInput = z.infer<typeof activationSchema>;
+
+/**
+ * Devolució de tot el saldo pagat, en efectiu. Porta el saldo i el cost que ha vist l'operador:
+ * si han canviat, el servidor la rebutja, perquè l'import acceptat ja no seria el que es lliura.
+ */
+export const refundSchema = z.object({
+  id: uuid,
+  wristband: wristbandRefSchema,
+  paidCents: positiveCents,
+  feeCents: cents,
+  clientCreatedAt: isoDate.optional(),
+});
+export type RefundInput = z.infer<typeof refundSchema>;
 
 /**
  * Venda feta sense connexió, que el terminal envia quan torna la xarxa.

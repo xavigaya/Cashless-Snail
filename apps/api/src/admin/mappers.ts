@@ -20,6 +20,9 @@ export function toEvent(row: EventRow): EventSummary {
     wristbandDepositCents: row.wristbandDepositCents,
     maxBalanceCents: row.maxBalanceCents,
     offlineSaleLimitCents: row.offlineSaleLimitCents,
+    refundsFrom: row.refundsFrom?.toISOString() ?? null,
+    refundsUntil: row.refundsUntil?.toISOString() ?? null,
+    refundFeeCents: row.refundFeeCents,
   };
 }
 

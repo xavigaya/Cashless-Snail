@@ -85,15 +85,18 @@ export function withUncertainVoids<T extends { id: string }>(recent: T[], uncert
   return [...[...uncertain.values()].map((u) => u.sale).filter((m) => !listed.has(m.id)), ...recent];
 }
 
-/** Recàrrega o activació enviada que encara no s'ha confirmat. */
+/** Recàrrega, activació o devolució enviada que encara no s'ha confirmat. */
 export interface BoxOfficeOperation {
   id: string;
   terminalId: string;
-  kind: 'topup' | 'activate';
+  kind: 'topup' | 'activate' | 'refund';
   wristband: WristbandRef;
   /** Codi de la polsera, si se sap: permet reconèixer-la tant per NFC com per QR. */
   code: string | null;
+  /** Import a cobrar o, en una devolució, efectiu a lliurar. */
   amountCents: number;
+  /** Només en una devolució: saldo que surt de la polsera. La diferència és el cost. */
+  paidCents?: number;
   method: 'cash' | 'card';
 }
 
@@ -116,6 +119,9 @@ function isOperation(value: unknown): value is BoxOfficeOperation {
   const knownCode = typeof o.code === 'string' && isValidCode(o.code);
   // Sense el codi, una recàrrega feta per NFC no es reconeixeria per QR. Només una polsera nova pot no tenir-ne.
   if (o.kind === 'topup') return knownCode && amountCents.safeParse(o.amountCents).success;
+  if (o.kind === 'refund') {
+    return knownCode && Number.isSafeInteger(o.amountCents) && o.amountCents! > 0 && Number.isSafeInteger(o.paidCents) && o.paidCents! >= o.amountCents!;
+  }
   return o.kind === 'activate' && (knownCode || o.code === null) && Number.isSafeInteger(o.amountCents) && o.amountCents! >= 0;
 }
 
