@@ -176,11 +176,11 @@ export function SellScreen({ api, context, session, onLogout }: { api: TpvApi; c
         right={
           <View style={{ flexDirection: 'row', gap: 8 }}>
             {queue.rejected.length > 0 && (
-              <BigButton label={`⚠ ${queue.rejected.length}`} tone="danger" onPress={() => setShowRejected(true)} style={local.headerButton} />
+              <BigButton label={`⚠ ${queue.rejected.length}`} tone="danger" disabled={busy} onPress={() => setShowRejected(true)} style={local.headerButton} />
             )}
-            {session.operator.role === 'bar_lead' && <BigButton label="Anul·la" tone="ghost" onPress={() => setShowVoids(true)} style={local.headerButton} />}
-            <BigButton label="Saldo" tone="ghost" onPress={() => setReading({ purpose: 'balance' })} style={local.headerButton} />
-            <BigButton label="Surt" tone="ghost" onPress={onLogout} style={local.headerButton} />
+            {session.operator.role === 'bar_lead' && <BigButton label="Anul·la" tone="ghost" disabled={busy} onPress={() => setShowVoids(true)} style={local.headerButton} />}
+            <BigButton label="Saldo" tone="ghost" disabled={busy} onPress={() => setReading({ purpose: 'balance' })} style={local.headerButton} />
+            <BigButton label="Surt" tone="ghost" disabled={busy} onPress={onLogout} style={local.headerButton} />
           </View>
         }
       />
@@ -203,6 +203,7 @@ export function SellScreen({ api, context, session, onLogout }: { api: TpvApi; c
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={`${item.name}, ${formatEuros(item.priceCents)}`}
+              disabled={busy}
               onPress={() => add(item.id)}
               style={({ pressed }) => [local.product, { backgroundColor: item.color, opacity: pressed ? 0.75 : 1 }]}
             >
@@ -227,7 +228,7 @@ export function SellScreen({ api, context, session, onLogout }: { api: TpvApi; c
           </Text>
           <Text style={local.total}>{formatEuros(total)}</Text>
         </View>
-        <BigButton label="Esborra" tone="ghost" onPress={clear} disabled={lines.length === 0} style={{ minWidth: 96 }} />
+        <BigButton label="Esborra" tone="ghost" onPress={clear} disabled={busy || lines.length === 0} style={{ minWidth: 96 }} />
         <BigButton label="Cobra" tone="accent" onPress={() => setReading({ purpose: 'sale' })} disabled={lines.length === 0} busy={busy} style={{ minWidth: 130 }} />
       </View>
 

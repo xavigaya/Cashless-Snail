@@ -135,14 +135,14 @@ export interface ResultState {
   detail?: string;
 }
 
-/** Pantalla d'espera mentre es cobra: tapa els productes perquè no es pugui canviar la cistella. */
+/** Pantalla d'espera mentre es cobra: tapa els controls, que a més s'han de desactivar (un lector de pantalla hi arriba igualment). */
 export function WaitOverlay({ title }: { title: string | null }) {
   if (title === null) return null;
   return (
     <View style={[StyleSheet.absoluteFill, styles.overlay, { backgroundColor: colors.bg }]} accessibilityLiveRegion="assertive">
       <ActivityIndicator size="large" color={colors.accent} />
       <Text style={[styles.overlayTitle, { marginTop: 24 }]}>{title}</Text>
-      <Text style={styles.overlayDetail}>Encara no s’ha cobrat. Espera el resultat.</Text>
+      <Text style={styles.overlayDetail}>Esperant la confirmació. No tornis a cobrar.</Text>
     </View>
   );
 }
