@@ -102,7 +102,11 @@ function cancelNfcRead(): void {
 /** Espera una polsera fins que en llegeix una o s'atura. Retorna la funció per aturar-ho. */
 export function watchWristband(handlers: { onUid: (uid: string) => void; onProblem: (problem: ReadProblem) => void; onSlow: () => void; onClosed: () => void }): () => void {
   let active = true;
-  const slow = setTimeout(handlers.onSlow, SLOW_MS);
+  const slow = setTimeout(() => {
+    // A iOS, la finestra del sistema tapa els botons de l'app.
+    if (Platform.OS === 'ios') void NfcManager.setAlertMessageIOS('No es llegeix? Cancel·la i fes servir el QR o el codi imprès.').catch(() => undefined);
+    handlers.onSlow();
+  }, SLOW_MS);
   void (async () => {
     while (active) {
       const reading = await readWristbandUid();

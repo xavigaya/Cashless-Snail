@@ -33,7 +33,7 @@ function watch(...steps: Step[]) {
 
 beforeEach(() => {
   mock.timers.enable({ apis: ['setTimeout'] });
-  Object.assign(nfc, { steps: [], requests: 0, cancelMs: 0, closing: 0, overlapped: false, alertFails: false, tagMs: 0, startMs: 0 });
+  Object.assign(nfc, { steps: [], requests: 0, cancelMs: 0, closing: 0, overlapped: false, alertFails: false, tagMs: 0, startMs: 0, alerts: [] });
   Platform.OS = 'android';
 });
 afterEach(async () => {
@@ -126,6 +126,15 @@ test('si l’operador tanca la finestra d’iOS, no es torna a obrir sola', asyn
   assert.equal(nfc.requests, 1);
   assert.equal(closed, 1);
   assert.deepEqual(seen, { uids: [], problems: [], slow: 0 });
+});
+
+test('a iOS, als 8 segons la finestra del sistema explica com fer servir el QR o el codi', async () => {
+  Platform.OS = 'ios';
+  const seen = watch();
+  await advance(8_100);
+  assert.equal(seen.slow, 1);
+  assert.match(nfc.alerts.join(), /QR/);
+  assert.equal(nfc.requests, 1);
 });
 
 test('treure una unitat no toca la resta de la cistella', () => {
