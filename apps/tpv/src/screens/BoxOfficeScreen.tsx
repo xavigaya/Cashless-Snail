@@ -190,9 +190,14 @@ export function BoxOfficeScreen({
           style: 'destructive',
           onPress: () => {
             // Es torna a llegir el saldo, perquè es vegi si l'operació s'havia registrat.
+            // Mentre es desa no es pot repetir: es tornaria a enviar el que s'acaba de descartar.
+            setBusy(true);
             void unconfirmedOperations.discard(op.id).then(
               () => onRead(op.wristband),
-              () => setResult(discardErrorResult()),
+              () => {
+                setResult(discardErrorResult());
+                setBusy(false);
+              },
             );
           },
         },

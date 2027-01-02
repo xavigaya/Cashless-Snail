@@ -21,3 +21,4 @@ Amplia `reintents-segurs-errors-servidor`, ja arxivat. El servidor ja retorna el
 - [El client pot haver pagat l’import antic abans de veure l’avís] → l’avís mostra els dos imports perquè es pugui regularitzar al moment. Es recomana no canviar preus durant l’esdeveniment.
 - [Més casos queden com a incerts] → a la taquilla es poden descartar; a la barra, buidant la cistella.
 - [Un mòbil que no pot escriure no pot descartar] → la polsera queda bloquejada en aquell mòbil, que ja no podia operar: cal fer-ne servir un altre.
+- [Després de reiniciar l’app, una operació en conflicte torna a oferir «Repeteix»] → acceptat: el servidor respon el mateix conflicte sense cobrar res, i es torna a bloquejar.
