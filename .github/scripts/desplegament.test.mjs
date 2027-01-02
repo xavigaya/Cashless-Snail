@@ -124,10 +124,23 @@ for (const [fitxer, final, entorn, publica] of [
   test(`${fitxer}: la versió es compara amb els mateixos fitxers que activen el desplegament`, () => {
     const text = workflow(fitxer);
     const activadors = [...text.match(/^ {4}paths:\n((?: {6}- .*\n)+)/m)[1].matchAll(/"(.+)"/g)].map((m) => m[1]);
-    const comparats = [...text.match(/desplegament\.mjs vigent (.+)$/m)[1].matchAll(/"(.+?)"/g)].map((m) => m[1]);
-    assert.deepEqual(comparats, activadors);
+    for (const [, rutes] of text.matchAll(/desplegament\.mjs vigent (.+)$/gm)) {
+      assert.deepEqual([...rutes.matchAll(/"(.+?)"/g)].map((m) => m[1]), activadors);
+    }
   });
 }
+
+// GitHub només guarda una tasca en espera per grup: una d'antiga hi desplaçaria la vigent.
+test('supabase.yml: un desplegament antic es descarta abans d’entrar a la cua', () => {
+  const mapa = tasques('supabase.yml');
+  assert.match(mapa.get('aprovacio'), /desplegament\.mjs vigent/);
+  assert.doesNotMatch(mapa.get('aprovacio'), /concurrency:/);
+  assert.match(mapa.get('desplega'), /^ {4}concurrency:/m);
+});
+
+test('backoffice-pages.yml: el que s’ha compilat es conserva tant com pot durar l’aprovació (30 dies)', () => {
+  assert.match(tasques('backoffice-pages.yml').get('build'), /upload-pages-artifact@v\d+\n {8}with:\n(?: {10}.*\n)* {10}retention-days: 30\n/);
+});
 
 test('ci.yml es pot cridar des dels desplegaments', () => {
   assert.match(workflow('ci.yml'), /^ {2}workflow_call:$/m);

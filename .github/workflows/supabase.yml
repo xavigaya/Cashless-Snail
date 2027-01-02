@@ -48,7 +48,10 @@ jobs:
     runs-on: ubuntu-latest
     environment: supabase
     steps:
-      - run: echo "Desplegament aprovat"
+      # També abans d'entrar a la cua: GitHub només hi guarda una tasca en espera, i una d'antiga en trauria la vigent.
+      - uses: actions/checkout@v4
+      - name: Comprova que no hi ha cap versió més nova
+        run: node .github/scripts/desplegament.mjs vigent "apps/api/**" "packages/shared/**" "supabase/**" "pnpm-lock.yaml" ".github/workflows/supabase.yml"
 
   desplega:
     needs: aprovacio

@@ -20,6 +20,11 @@ El sistema de desplegament SHALL aplicar migracions i publicar l’API o el back
 - **WHEN** s’inicia un desplegament a mà des d’una branca que no és `main`
 - **THEN** s’atura sense demanar aprovació ni publicar res
 
+#### Scenario: Aprovació al cap de dies
+- **GIVEN** un desplegament del backoffice que espera aprovació durant un esdeveniment de diversos dies
+- **WHEN** s’aprova dins dels 30 dies que GitHub manté l’espera
+- **THEN** es publica sense haver de tornar a començar
+
 ### Requirement: Aprovació configurada
 El sistema de desplegament MUST aturar-se si no pot comprovar que l’entorn de GitHub demana l’aprovació d’una persona.
 
@@ -35,6 +40,11 @@ El sistema de desplegament MUST NOT publicar un commit si a `main` n’hi ha un 
 - **GIVEN** un desplegament pendent d’aprovar i un canvi posterior de l’API a `main`
 - **WHEN** s’aprova l’antic
 - **THEN** s’atura sense aplicar migracions ni publicar res, i indica que cal aprovar el més nou
+
+#### Scenario: Antic i nou aprovats alhora
+- **GIVEN** un desplegament de l’API en curs i un de més nou, ja aprovat, a la cua
+- **WHEN** s’aprova un desplegament antic
+- **THEN** l’antic es descarta i el més nou es publica quan li toca
 
 #### Scenario: Canvi posterior que no afecta el desplegament
 - **GIVEN** un desplegament pendent d’aprovar i un canvi posterior a `main` només de documentació
