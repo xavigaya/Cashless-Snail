@@ -76,9 +76,16 @@ test('l’empremta canvia amb una sola dada diferent', async () => {
 test('avisa si un saldo no és la suma dels seus moviments', async () => {
   const dolenta = await servidor.crea('dolenta', 'origen');
   await sql(dolenta, `UPDATE wallets SET paid_cents = 900`);
-  const resultat = await comprova(await copia(dolenta, CLAU), CLAU);
+  const fitxer = await copia(dolenta, CLAU);
+  const resultat = await comprova(fitxer, CLAU);
   assert.equal(resultat.saldosQueNoQuadren, 1);
   assert.equal(resultat.correcta, false);
+  // No es restaura si no es demana expressament, i la base de dades nova queda buida per a una còpia bona.
+  const nova = await servidor.crea('incoherent');
+  await assert.rejects(restaura(fitxer, CLAU, nova), /No s’ha restaurat res/);
+  assert.equal(await sql(nova, `SELECT count(*) FROM pg_tables WHERE schemaname = 'public'`), '0');
+  const forcada = await restaura(fitxer, CLAU, nova, { acceptaSaldos: true });
+  assert.deepEqual([forcada.diferencies, forcada.saldosQueNoQuadren], [[], 1]);
 });
 
 test('una venda feta durant la còpia no hi entra a mitges', async () => {

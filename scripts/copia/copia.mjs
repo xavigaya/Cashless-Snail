@@ -3,7 +3,7 @@
  *
  *   node scripts/copia/copia.mjs fes [--carpeta <carpeta>] [--segona <carpeta>]
  *   node scripts/copia/copia.mjs comprova <fitxer>
- *   node scripts/copia/copia.mjs restaura <fitxer>
+ *   node scripts/copia/copia.mjs restaura <fitxer> [--accepta-saldos]
  *
  * Les dades només surten de la base de dades xifrades. Per comprovar una còpia es restaura en un PostgreSQL
  * temporal d'aquest ordinador, que s'esborra en acabar.
@@ -248,8 +248,16 @@ export async function comprova(fitxer, clau) {
   }
 }
 
-/** Restaura una còpia en una base de dades nova i en torna a tancar l'accés públic. */
-export async function restaura(fitxer, clau, connexio) {
+/**
+ * Restaura una còpia en una base de dades nova i en torna a tancar l'accés públic. Abans la comprova en aquest
+ * ordinador: si no és bona, la base de dades nova no es toca. `acceptaSaldos`: l'original ja tenia saldos que no quadraven.
+ */
+export async function restaura(fitxer, clau, connexio, { acceptaSaldos = false } = {}) {
+  const previa = await comprova(fitxer, clau);
+  if (previa.diferencies.length > 0) throw new Error(`La còpia no és bona (${previa.diferencies.join('; ')}). No s’ha restaurat res.`);
+  if (previa.saldosQueNoQuadren > 0 && !acceptaSaldos) {
+    throw new Error(`En aquesta còpia, ${previa.saldosQueNoQuadren} saldos no són la suma dels seus moviments. No s’ha restaurat res. Prova-ho amb una còpia anterior o, si no n’hi ha cap de bona, torna-hi amb --accepta-saldos.`);
+  }
   const { original, bolcat } = obre(fitxer, clau);
   // El bolcat no porta permisos: a Supabase, les taules noves neixen obertes als rols públics.
   const tancament = `${readFileSync(join(ARREL, 'apps/api/migrations/0003_tancar_api_publica.sql'), 'utf8')}
@@ -409,8 +417,11 @@ async function fes(opcions) {
   writeFileSync(provisional, fitxer, { mode: 0o600, flag: 'wx' });
   console.log('Comprovant-la en una base de dades temporal…');
   const resultat = await comprova(readFileSync(provisional), clau);
-  mostra(resultat);
-  if (!resultat.correcta) return;
+  if (!resultat.correcta) {
+    mostra(resultat);
+    console.error(`Desada, només per si de cas, a ${provisional}`);
+    return;
+  }
   const final = join(carpeta, `${nom}.copia`);
   desaSenseSubstituir(provisional, final);
   rmSync(provisional);
@@ -421,6 +432,7 @@ async function fes(opcions) {
     if (!readFileSync(segona).equals(fitxer)) throw new Error(`La segona còpia, ${segona}, no és igual. Torna-la a copiar.`);
     console.log(`Segona còpia a ${segona}`);
   }
+  mostra(resultat);
 }
 
 async function principal([ordre, ...args]) {
@@ -431,9 +443,10 @@ async function principal([ordre, ...args]) {
     if (a === '--carpeta' || a === '--segona') {
       opcions[a.slice(2)] = args.shift();
       if (!opcions[a.slice(2)]) throw new Error(`Falta la carpeta de ${a}.`);
-    } else fitxers.push(a);
+    } else if (a === '--accepta-saldos') opcions.acceptaSaldos = true;
+    else fitxers.push(a);
   }
-  const us = 'Ús: copia.mjs fes [--carpeta <carpeta>] [--segona <carpeta>] | comprova <fitxer> | restaura <fitxer>';
+  const us = 'Ús: copia.mjs fes [--carpeta <carpeta>] [--segona <carpeta>] | comprova <fitxer> | restaura <fitxer> [--accepta-saldos]';
   if (!['fes', 'comprova', 'restaura'].includes(ordre) || fitxers.length !== (ordre === 'fes' ? 0 : 1)) throw new Error(us);
   if (!process.stdin.isTTY) throw new Error('Obre una finestra de PowerShell i executa-hi l’ordre: cal escriure-hi contrasenyes.');
   if (ordre === 'fes') return fes(opcions);
@@ -447,8 +460,8 @@ async function principal([ordre, ...args]) {
   desxifra(fitxer, clau); // Abans de demanar res més, que la clau sigui bona.
   console.log('Es restaurarà en una base de dades NOVA i buida, mai a la de producció.');
   const connexio = await demanaConnexio();
-  console.log('Restaurant…');
-  mostra(await restaura(fitxer, clau, connexio));
+  console.log('Comprovant la còpia i restaurant-la…');
+  mostra(await restaura(fitxer, clau, connexio, opcions));
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

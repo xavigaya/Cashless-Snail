@@ -116,7 +116,7 @@ Els mòbils necessiten connexió a internet durant l’esdeveniment, per dades m
 
 ## Còpies de seguretat
 
-El pla gratuït no en fa. L’ordre `scripts/copia/copia.mjs` en fa una de xifrada, la restaura en una base de dades temporal del teu ordinador i comprova que sigui idèntica a l’original. Si no diu **CORRECTE**, la còpia no val.
+El pla gratuït no en fa. L’ordre `scripts/copia/copia.mjs` en fa una de xifrada, la restaura en una base de dades temporal del teu ordinador i comprova que sigui idèntica a l’original. Si l’última línia no diu **CORRECTE**, la còpia no val.
 
 ### Quan cal fer-ne
 
@@ -166,7 +166,8 @@ Es restaura sempre en un projecte **nou**, mai sobre el de producció:
 
 3. Espera que digui **CORRECTE**.
 4. A GitHub, canvia `SUPABASE_PROJECT_REF`, `SUPABASE_DB_URL` i, si cal, `SUPABASE_ACCESS_TOKEN` pels del projecte nou ([pas 3](#3-configura-el-repositori-de-github)), i torna a executar els dos desplegaments.
-5. Torna a vincular cada mòbil amb el QR del backoffice: l’adreça de l’API ha canviat. Abans, els mòbils amb vendes pendents les han d’haver enviat; si l’API antiga ja no respon, **no els desvinculis** i apunta’n les vendes.
+5. Esborra el fitxer `connexio.json` de la carpeta `Cashless-copies` i fes una còpia nova: demanarà la cadena del projecte **nou**. Si no, les còpies següents es farien del projecte antic.
+6. Torna a vincular cada mòbil amb el QR del backoffice: l’adreça de l’API ha canviat. Abans, els mòbils amb vendes pendents les han d’haver enviat; si l’API antiga ja no respon, **no els desvinculis** i apunta’n les vendes.
 
 Les operacions fetes després de la còpia no hi són: cal refer-les a partir dels tancaments de caixa.
 

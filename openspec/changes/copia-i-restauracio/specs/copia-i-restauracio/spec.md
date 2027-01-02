@@ -45,6 +45,10 @@ La restauració SHALL fer-se només en una base de dades sense taules, i mai sob
 - **WHEN** es demana restaurar en una base de dades que ja té taules
 - **THEN** l’ordre ho rebutja sense modificar-la
 
+#### Scenario: Còpia que no és bona
+- **WHEN** la còpia no es pot verificar o té saldos que no són la suma dels seus moviments
+- **THEN** la base de dades nova no es modifica, i els saldos incoherents només s’accepten si es demana expressament
+
 #### Scenario: Projecte nou de Supabase
 - **WHEN** es restaura en un projecte nou
 - **THEN** les taules conserven la seguretat per files, els moviments continuen sent immutables i els rols públics no hi tenen accés
