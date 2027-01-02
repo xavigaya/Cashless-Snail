@@ -30,6 +30,11 @@ El terminal SHALL indicar que es lliuri l’efectiu només quan el servidor ha c
 - **WHEN** l’operador la repeteix, encara que el període ja s’hagi acabat
 - **THEN** es retorna el resultat original i la pantalla indica lliurar 7 € només si encara no s’havien lliurat
 
+#### Scenario: L’app es tanca abans de llegir l’import
+- **GIVEN** una devolució confirmada i l’app que es tanca amb el missatge de lliurar l’efectiu encara a la pantalla
+- **WHEN** es torna a llegir la polsera
+- **THEN** la devolució consta sense confirmar i, en repetir-la, es retorna el resultat original
+
 #### Scenario: Anul·lada abans de repetir-la
 - **GIVEN** una devolució registrada sense resposta que un administrador ja ha anul·lat
 - **WHEN** l’operador la repeteix

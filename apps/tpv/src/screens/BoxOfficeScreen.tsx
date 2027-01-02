@@ -59,6 +59,8 @@ export function BoxOfficeScreen({
   const [result, setResult] = useState<ResultState | null>(null);
   // Operació d'aquesta polsera que no s'ha pogut confirmar: cal repetir-la o descartar-la abans de fer-ne cap altra.
   const [unconfirmed, setUnconfirmed] = useState<BoxOfficeOperation | null>(null);
+  /** Devolució confirmada amb el resultat encara a la pantalla. */
+  const unread = useRef<string | null>(null);
   /** Devolució que s'està ensenyant, pendent que la persona l'accepti. */
   const [quote, setQuote] = useState<RefundQuote | null>(null);
 
@@ -164,7 +166,9 @@ export function BoxOfficeScreen({
         success = activation.result;
         priceChanged = activation.priceChanged;
       }
-      await unconfirmedOperations.remove(op.id);
+      // Una devolució es conserva fins que l'operador ha llegit què ha de lliurar: si l'app es tanca abans, es pot recuperar.
+      if (op.kind === 'refund') unread.current = op.id;
+      else await unconfirmedOperations.remove(op.id);
       setUnconfirmed(null);
       setQuote(null);
       setCustomDigits(null);
@@ -402,7 +406,14 @@ export function BoxOfficeScreen({
       </ScrollView>
 
       <WristbandReader visible={reading} title="Llegeix la polsera" onCancel={() => setReading(false)} onRead={(ref) => void onRead(ref)} />
-      <ResultOverlay result={result} onDismiss={() => setResult(null)} />
+      <ResultOverlay
+        result={result}
+        onDismiss={() => {
+          setResult(null);
+          if (unread.current) void unconfirmedOperations.remove(unread.current);
+          unread.current = null;
+        }}
+      />
     </Screen>
   );
 }
