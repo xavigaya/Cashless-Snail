@@ -8,7 +8,7 @@ Amb aquesta configuració no cal cap ordinador ni servidor propi, i no té cap c
 | API (servidor) | Una Edge Function de Supabase anomenada `api` |
 | Backoffice | [GitHub Pages](https://pages.github.com), a `https://<usuari>.github.io/Cashless-Snail/` |
 | App TPV | La mateixa APK de sempre: només canvia l’adreça del QR de vinculació |
-| Desplegament | GitHub Actions, automàtic a cada canvi |
+| Desplegament | GitHub Actions: a cada canvi passa les proves i espera la teva aprovació |
 
 El codi de l’API és el mateix que el de la versió local: es pot fer servir una versió, l’altra o totes dues.
 
@@ -76,6 +76,14 @@ Si publiques el backoffice en una altra adreça (un domini propi, per exemple), 
 
 **Activa GitHub Pages:** ves a **Settings → Pages → Build and deployment → Source** i tria **GitHub Actions**.
 
+**Crea els entorns protegits.** Fan que cap desplegament no surti sense la teva aprovació. Ves a **Settings → Environments** i configura’n dos: `supabase` (amb **New environment**) i `github-pages` (ja existeix si has activat GitHub Pages; si no, crea’l). A cadascun:
+
+1. Marca **Required reviewers**, afegeix-t’hi i **desa** amb *Save protection rules*.
+2. Deixa desmarcat **Prevent self-review**: si no, no podràs aprovar els teus canvis.
+3. A **Deployment branches and tags**, tria *Selected branches and tags* i deixa-hi només `main`.
+
+Si falta un entorn o no té aprovadors, el desplegament s’atura amb un error.
+
 ## 4. Desplega
 
 A la pestanya **Actions** del repositori:
@@ -83,7 +91,16 @@ A la pestanya **Actions** del repositori:
 1. **Desplega a Supabase → Run workflow.** Aplica les migracions, crea el teu usuari administrador, desplega l’API i comprova que respon. Triga uns 2 minuts.
 2. **Backoffice a GitHub Pages → Run workflow.** Compila el backoffice i el publica.
 
-A partir d’aquí, tots dos es tornen a executar sols cada vegada que es puja un canvi a `main`.
+Tots dos passen primer les proves i després esperen l’aprovació (vegeu el punt següent). A partir d’aquí, es tornen a executar sols quan es puja a `main` un canvi que els afecta.
+
+### Aprovar o congelar un desplegament
+
+Quan les proves han passat, GitHub t’avisa. A la pestanya **Actions**, obre l’execució i prem **Review deployments → Approve and deploy**. Si un canvi afecta l’API i el backoffice, són dues aprovacions: fes-les seguides, perquè no quedin en versions diferents.
+
+- **Per congelar els desplegaments** durant un esdeveniment, no n’aprovis cap. Producció no canvia. L’opció d’administrador de saltar-se l’espera (*Start all waiting jobs*) també desplega: no la facis servir.
+- **Si n’hi ha diversos de pendents**, aprova només el més nou. Els antics s’aturen sols si els aproves.
+- **Si una aprovació caduca** (al cap de 30 dies), torna a iniciar el workflow amb *Run workflow* des de `main`.
+- **Per tornar a una versió anterior**, desfés el canvi a `main` i aprova’n el desplegament. Repetir una execució antiga no funciona, i les migracions ja aplicades no es desfan.
 
 Obre `https://<usuari>.github.io/Cashless-Snail/` (per exemple, https://xavigaya.github.io/Cashless-Snail/) i entra amb el correu i la contrasenya de `BOOTSTRAP_ADMIN_EMAIL` i `BOOTSTRAP_ADMIN_PASSWORD`.
 
@@ -120,6 +137,8 @@ Desa el fitxer en un lloc segur, perquè conté dades personals i econòmiques.
 | Problema | Solució |
 | --- | --- |
 | Els workflows apareixen com a *skipped* | Falta la variable `SUPABASE_PROJECT_REF` (ha de ser una variable, no un secret) |
+| «L’entorn … no existeix» o «no demana l’aprovació de ningú» | Configura l’entorn (pas 3) i torna a executar el workflow |
+| «A main hi ha una versió més nova» | Aprova l’execució més recent |
 | «Falten secrets del repositori» | Revisa els noms dels secrets del pas 3 |
 | `Invalid access token` en desplegar | El token ha caducat o no té els permisos de *Edge Functions* i *Edge Function Secrets* |
 | La migració no es pot connectar | Fes servir la cadena *Session pooler* (port 5432, usuari `postgres.<project-ref>`), amb la contrasenya |

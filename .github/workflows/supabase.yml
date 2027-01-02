@@ -1,5 +1,6 @@
 # Desplega l'API a Supabase: migracions, primer administrador i Edge Function "api".
 # S'executa sol en cada canvi a main que toqui el servidor, o a mà des de la pestanya Actions.
+# Abans de tocar res passa les proves i espera l'aprovació de l'entorn «supabase».
 #
 # Configuració necessària (Settings → Secrets and variables → Actions). Guia: docs/supabase.md
 #   Variable  SUPABASE_PROJECT_REF       identificador del projecte (p. ex. abcdefghijklmnopqrst)
@@ -22,15 +23,40 @@ on:
       - ".github/workflows/supabase.yml"
   workflow_dispatch:
 
-concurrency:
-  group: supabase-deploy
-  cancel-in-progress: false
+permissions:
+  contents: read
+  actions: read
 
 jobs:
-  desplega:
+  proves:
     # No fa res fins que s'ha configurat el projecte de Supabase.
     if: vars.SUPABASE_PROJECT_REF != ''
+    uses: ./.github/workflows/ci.yml
+
+  comprovacions:
+    # Atura el desplegament si no és des de main o si GitHub no demanaria l'aprovació.
+    needs: proves
     runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node .github/scripts/desplegament.mjs entorn supabase
+
+  aprovacio:
+    needs: comprovacions
+    runs-on: ubuntu-latest
+    environment: supabase
+    steps:
+      - run: echo "Desplegament aprovat"
+
+  desplega:
+    needs: aprovacio
+    runs-on: ubuntu-latest
+    # Aquí i no a tot el workflow: esperar una aprovació no ha de bloquejar el desplegament següent.
+    concurrency:
+      group: supabase-deploy
+      cancel-in-progress: false
     env:
       PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}
       SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
@@ -41,6 +67,9 @@ jobs:
       CORS_ORIGINS: ${{ vars.CORS_ORIGINS }}
     steps:
       - uses: actions/checkout@v4
+
+      - name: Comprova que no hi ha cap versió més nova
+        run: node .github/scripts/desplegament.mjs vigent "apps/api/**" "packages/shared/**" "supabase/**" "pnpm-lock.yaml" ".github/workflows/supabase.yml"
 
       - name: Comprova la configuració
         run: |

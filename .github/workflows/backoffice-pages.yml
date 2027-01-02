@@ -1,4 +1,5 @@
 # Publica el backoffice a GitHub Pages, connectat a l'API de Supabase.
+# Abans de publicar passa les proves i espera l'aprovació de l'entorn «github-pages».
 # Cal activar-ho una vegada: Settings → Pages → Source: "GitHub Actions". Guia: docs/supabase.md
 name: Backoffice a GitHub Pages
 
@@ -14,16 +15,33 @@ on:
 
 permissions:
   contents: read
+  actions: read
   pages: write
   id-token: write
 
 concurrency:
-  group: pages
+  # Per branca: una execució en una branca de prova no ha de cancel·lar la de main.
+  group: pages-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  build:
+  proves:
+    # No fa res fins que s'ha configurat el projecte de Supabase.
     if: vars.SUPABASE_PROJECT_REF != ''
+    uses: ./.github/workflows/ci.yml
+
+  comprovacions:
+    # Atura el desplegament si no és des de main o si GitHub no demanaria l'aprovació.
+    needs: proves
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node .github/scripts/desplegament.mjs entorn github-pages
+
+  build:
+    needs: comprovacions
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -52,5 +70,8 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
+      - uses: actions/checkout@v4
+      - name: Comprova que no hi ha cap versió més nova
+        run: node .github/scripts/desplegament.mjs vigent "apps/backoffice/**" "packages/shared/**" "pnpm-lock.yaml" ".github/workflows/backoffice-pages.yml"
       - id: deployment
         uses: actions/deploy-pages@v4
