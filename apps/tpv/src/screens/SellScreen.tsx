@@ -25,6 +25,8 @@ export function SellScreen({ api, context, session, onLogout }: { api: TpvApi; c
   // Import que s'està cobrant. Es fixa en començar: el catàleg es pot actualitzar mentrestant.
   const [charging, setCharging] = useState<number | null>(null);
   const busy = charging !== null;
+  // Cobraments iniciats: una consulta de saldo anterior no ha de tapar el cobrament ni el seu resultat.
+  const charges = useRef(0);
   const [result, setResult] = useState<ResultState | null>(null);
   const [showVoids, setShowVoids] = useState(false);
   // Si el resultat és incert, repetir la mateixa venda (mateixa polsera i cistella) fa servir
@@ -78,6 +80,7 @@ export function SellScreen({ api, context, session, onLogout }: { api: TpvApi; c
   const canGoOffline = (wristband: WristbandRef) => offlineLimit > 0 && offlineQueue.pendingFor(wristband) + total <= offlineLimit;
 
   async function charge(wristband: WristbandRef) {
+    charges.current += 1;
     setReading(null);
     const cartKey = JSON.stringify(lines);
     const expected = attempts.needsSameReading(wristband, cartKey);
@@ -145,9 +148,11 @@ export function SellScreen({ api, context, session, onLogout }: { api: TpvApi; c
   }
 
   async function checkBalance(wristband: WristbandRef) {
+    const before = charges.current;
     setReading(null);
     try {
       const balance = await api.balance(wristband);
+      if (charges.current !== before) return;
       const pending = offlineQueue.pendingFor(wristband);
       setResult({
         ok: balance.status === 'active' && balance.debtCents === 0,
@@ -162,7 +167,7 @@ export function SellScreen({ api, context, session, onLogout }: { api: TpvApi; c
                 : 'Saldo disponible',
       });
     } catch (e) {
-      setResult(errorResult(e, 'No s’ha pogut consultar'));
+      if (charges.current === before) setResult(errorResult(e, 'No s’ha pogut consultar'));
     }
   }
 
@@ -315,10 +320,15 @@ function VoidsModal({ api, onClose, onResult }: { api: TpvApi; onClose: () => vo
     }
   }
 
+  // Mentre s'anul·la no es pot tancar: el resultat sortiria damunt d'una altra venda.
+  const close = () => {
+    if (busyId === null) onClose();
+  };
+
   return (
-    <Modal visible animationType="slide" onRequestClose={onClose}>
+    <Modal visible animationType="slide" onRequestClose={close}>
       <Screen>
-        <Header title="Últimes operacions" right={<BigButton label="Tanca" tone="ghost" onPress={onClose} style={local.headerButton} />} />
+        <Header title="Últimes operacions" right={<BigButton label="Tanca" tone="ghost" disabled={busyId !== null} onPress={close} style={local.headerButton} />} />
         <ErrorText message={error} />
         <FlatList
           data={items ?? []}
@@ -339,7 +349,7 @@ function VoidsModal({ api, onClose, onResult }: { api: TpvApi; onClose: () => vo
                     {item.lines.map((l) => `${l.quantity}× ${l.name}`).join(', ')}
                   </Text>
                 </View>
-                {canVoid && <BigButton label="Anul·la" tone="danger" busy={busyId === item.id} onPress={() => void voidSale(item)} style={{ minWidth: 110 }} />}
+                {canVoid && <BigButton label="Anul·la" tone="danger" busy={busyId === item.id} disabled={busyId !== null} onPress={() => void voidSale(item)} style={{ minWidth: 110 }} />}
               </View>
             );
           }}

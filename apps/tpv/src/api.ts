@@ -26,6 +26,7 @@ const RETRIES = 2;
 const SALE_WAIT_MS = 6_000;
 /** La mateixa espera quan la venda anterior ja no ha rebut resposta: no cal fer esperar tota la cua. */
 const SALE_WAIT_OFFLINE_MS = 2_000;
+const SALES_PATH = '/tpv/sales';
 
 /**
  * Errors que el llibre retorna després de mirar si l'identificador ja existeix. Cap altre no demostra que
@@ -147,12 +148,7 @@ export class TpvApi {
   /** `canGoOffline`: si no es pot cobrar sense connexió, sempre s'espera el temps sencer. */
   async sale(id: string, wristband: WristbandRef, lines: { productId: string; quantity: number }[], canGoOffline = true): Promise<OperationResult> {
     const waitMs = canGoOffline && this.saleUnanswered ? SALE_WAIT_OFFLINE_MS : SALE_WAIT_MS;
-    try {
-      return await this.request<OperationResult>('POST', '/tpv/sales', { id, wristband, lines, clientCreatedAt: new Date().toISOString() }, true, waitMs);
-    } catch (error) {
-      if (error instanceof ApiRequestError && error.isUnavailable && !this.reachable) this.saleUnanswered = true;
-      throw error;
-    }
+    return this.request<OperationResult>('POST', SALES_PATH, { id, wristband, lines, clientCreatedAt: new Date().toISOString() }, true, waitMs);
   }
 
   topup(id: string, wristband: WristbandRef, amountCents: number, method: 'cash' | 'card') {
@@ -218,11 +214,12 @@ export class TpvApi {
   }
 
   /** Anota si el servidor ha respost. Un rebuig també és una resposta. */
-  private track(order: number, answered: boolean): void {
+  private track(path: string, order: number, answered: boolean): void {
     if (answered) {
       this.answeredAt = Math.max(this.answeredAt, order);
       this.saleUnanswered = false;
     } else if (order < this.answeredAt) return;
+    else if (path === SALES_PATH) this.saleUnanswered = true;
     if (this.reachable === answered) return;
     this.reachable = answered;
     for (const listener of this.listeners) listener();
@@ -232,10 +229,10 @@ export class TpvApi {
     const order = ++this.started;
     try {
       const data = await this.send<T>(method, path, body, deadline);
-      this.track(order, true);
+      this.track(path, order, true);
       return data;
     } catch (error) {
-      this.track(order, error instanceof ApiRequestError && !error.isUnavailable);
+      this.track(path, order, error instanceof ApiRequestError && !error.isUnavailable);
       throw error;
     }
   }

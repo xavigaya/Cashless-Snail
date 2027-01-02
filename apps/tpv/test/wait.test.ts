@@ -165,3 +165,18 @@ test('una fallada antiga que arriba després d’una resposta correcta no compta
   await old;
   assert.equal(a.isReachable(), true);
 });
+
+test('una venda antiga sense resposta no escurça l’espera si el servidor ha respost després de començar-la', async () => {
+  const a = api();
+  reply = hang;
+  const old = timed(a.sale('a', ref, []));
+  reply = async () => Response.json([]);
+  await a.recent();
+  reply = lost;
+  await a.recent().catch(() => undefined);
+  await old;
+  assert.equal(a.isReachable(), false);
+  reply = hang;
+  const { ms } = await timed(a.sale('b', ref, []));
+  assert.ok(ms > 5_000 && ms <= 6_000, String(ms));
+});
