@@ -5,12 +5,18 @@
 import { useEffect, useRef, useState } from 'react';
 import { Modal, StyleSheet, Text, TextInput, View } from 'react-native';
 import { CameraView, useCameraPermissions } from 'expo-camera';
+import * as Haptics from 'expo-haptics';
 import { isValidCode, normalizeCode, parseWristbandQr, type WristbandRef } from '@cashless/shared';
 import { BigButton, ErrorText, Screen, styles as ui } from './components';
-import { cancelNfcRead, nfcEnabled, readWristbandUid } from './nfc';
+import { nfcEnabled, watchWristband, type ReadProblem } from './nfc';
 import { colors, sizes } from './theme';
 
 type Mode = 'nfc' | 'qr' | 'manual';
+
+const PROBLEM_TEXT: Record<ReadProblem, string> = {
+  failed: 'No s’ha pogut llegir. Torna a apropar la polsera i no la moguis.',
+  invalid: 'Aquest xip no és vàlid. Prova-ho amb el QR o el codi imprès.',
+};
 
 export function WristbandReader({
   visible,
@@ -30,6 +36,7 @@ export function WristbandReader({
   const [manual, setManual] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [permission, requestPermission] = useCameraPermissions();
+  const [slow, setSlow] = useState(false);
   const done = useRef(false);
 
   // Cada vegada que s'obre, es comença llegint per NFC (si el mòbil en té).
@@ -47,37 +54,35 @@ export function WristbandReader({
     })();
     return () => {
       cancelled = true;
-      void cancelNfcRead();
     };
   }, [visible]);
 
   useEffect(() => {
     if (!visible || mode !== 'nfc' || !nfcReady) return;
-    let active = true;
-    const loop = async () => {
-      while (active && !done.current) {
-        const uid = await readWristbandUid();
-        if (!active || done.current) return;
-        if (uid) {
-          finish({ uid });
-          return;
-        }
-      }
-    };
-    void loop();
-    return () => {
-      active = false;
-      void cancelNfcRead();
-    };
+    setSlow(false);
+    return watchWristband({
+      onUid: (uid) => finish({ uid }),
+      onProblem: (problem) => {
+        setError(PROBLEM_TEXT[problem]);
+        void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning).catch(() => undefined);
+      },
+      onSlow: () => setSlow(true),
+    });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [visible, mode, nfcReady]);
+
+  function choose(next: Mode) {
+    setError(null);
+    setMode(next);
+  }
 
   function finish(ref: WristbandRef) {
     if (done.current) return;
     done.current = true;
-    void cancelNfcRead();
     onRead(ref);
   }
+
+  const highlight = mode === 'nfc' && slow ? 'accent' : 'neutral';
 
   return (
     <Modal visible={visible} animationType="slide" onRequestClose={onCancel}>
@@ -90,6 +95,11 @@ export function WristbandReader({
             <View style={local.nfc}>
               <Text style={local.nfcIcon}>◉</Text>
               <Text style={[ui.text, { textAlign: 'center' }]}>Apropa la polsera a la part de darrere del mòbil</Text>
+              {slow && (
+                <Text style={[ui.title, { textAlign: 'center' }]} accessibilityLiveRegion="polite">
+                  No es llegeix? Fes servir el QR o el codi imprès.
+                </Text>
+              )}
             </View>
           )}
 
@@ -141,9 +151,9 @@ export function WristbandReader({
           <ErrorText message={error} />
 
           <View style={local.modes}>
-            {nfcReady && mode !== 'nfc' && <BigButton label="NFC" onPress={() => setMode('nfc')} style={{ flex: 1 }} />}
-            {mode !== 'qr' && <BigButton label="Escaneja QR" onPress={() => setMode('qr')} style={{ flex: 1 }} />}
-            {mode !== 'manual' && <BigButton label="Escriu el codi" onPress={() => setMode('manual')} style={{ flex: 1 }} />}
+            {nfcReady && mode !== 'nfc' && <BigButton label="NFC" onPress={() => choose('nfc')} style={{ flex: 1 }} />}
+            {mode !== 'qr' && <BigButton label="Escaneja QR" tone={highlight} onPress={() => choose('qr')} style={{ flex: 1 }} />}
+            {mode !== 'manual' && <BigButton label="Escriu el codi" tone={highlight} onPress={() => choose('manual')} style={{ flex: 1 }} />}
           </View>
           <BigButton label="Cancel·la" tone="ghost" onPress={onCancel} style={{ marginTop: sizes.gap }} />
         </View>

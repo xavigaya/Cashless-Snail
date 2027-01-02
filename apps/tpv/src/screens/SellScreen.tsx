@@ -10,7 +10,8 @@ import { formatEuros, MOVEMENT_TYPE_LABELS, type Movement, type OperatorSession,
 import { ApiRequestError, newOperationId, type TpvApi } from '../api';
 import { BigButton, ErrorText, Header, ResultOverlay, Screen, styles as ui, WaitOverlay, type ResultState } from '../components';
 import { SaleAttempts } from '../attempts';
-import { errorResult, sameReadingResult, uncertainResult } from '../feedback';
+import { removeOne, type Cart } from '../cart';
+import { errorResult, sameReadingResult, uncertainResult, voidFailure } from '../feedback';
 import { loadCatalog, offlineQueue, saveCatalog, type QueueState } from '../offline';
 import { colors, sizes } from '../theme';
 import { WristbandReader } from '../WristbandReader';
@@ -20,7 +21,7 @@ type Reading = { purpose: 'sale' } | { purpose: 'balance' };
 export function SellScreen({ api, context, session, onLogout }: { api: TpvApi; context: TerminalContext; session: OperatorSession; onLogout: () => void }) {
   const [products, setProducts] = useState<Product[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [cart, setCart] = useState<Record<string, number>>({});
+  const [cart, setCart] = useState<Cart>({});
   const [reading, setReading] = useState<Reading | null>(null);
   // Import que s'està cobrant. Es fixa en començar: el catàleg es pot actualitzar mentrestant.
   const [charging, setCharging] = useState<number | null>(null);
@@ -70,6 +71,10 @@ export function SellScreen({ api, context, session, onLogout }: { api: TpvApi; c
   const add = (id: string) => {
     attempts.clear();
     setCart((c) => ({ ...c, [id]: (c[id] ?? 0) + 1 }));
+  };
+  const remove = (id: string) => {
+    attempts.clear();
+    setCart((c) => removeOne(c, id));
   };
   const clear = () => {
     attempts.clear();
@@ -208,23 +213,36 @@ export function SellScreen({ api, context, session, onLogout }: { api: TpvApi; c
         renderItem={({ item }) => {
           const qty = cart[item.id] ?? 0;
           return (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={`${item.name}, ${formatEuros(item.priceCents)}`}
-              disabled={busy}
-              onPress={() => add(item.id)}
-              style={({ pressed }) => [local.product, { backgroundColor: item.color, opacity: pressed ? 0.75 : 1 }]}
-            >
-              <Text style={local.productName} numberOfLines={2}>
-                {item.name}
-              </Text>
-              <Text style={local.productPrice}>{formatEuros(item.priceCents)}</Text>
+            <View style={{ flex: 1 }}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`${item.name}, ${formatEuros(item.priceCents)}${qty > 0 ? `, ${qty} a la cistella` : ''}`}
+                disabled={busy}
+                onPress={() => add(item.id)}
+                style={({ pressed }) => [local.product, { backgroundColor: item.color, opacity: pressed ? 0.75 : 1 }]}
+              >
+                <Text style={local.productName} numberOfLines={2}>
+                  {item.name}
+                </Text>
+                <Text style={local.productPrice}>{formatEuros(item.priceCents)}</Text>
+                {qty > 0 && (
+                  <View style={local.qty}>
+                    <Text style={local.qtyText}>{qty}</Text>
+                  </View>
+                )}
+              </Pressable>
               {qty > 0 && (
-                <View style={local.qty}>
-                  <Text style={local.qtyText}>{qty}</Text>
-                </View>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`Treu una unitat de ${item.name}`}
+                  disabled={busy}
+                  onPress={() => remove(item.id)}
+                  style={({ pressed }) => [local.minus, { opacity: pressed ? 0.6 : 1 }]}
+                >
+                  <Text style={local.minusText}>−</Text>
+                </Pressable>
               )}
-            </Pressable>
+            </View>
           );
         }}
       />
@@ -299,7 +317,10 @@ function RejectedModal({ queue, onClose }: { queue: QueueState; onClose: () => v
 function VoidsModal({ api, onClose, onResult }: { api: TpvApi; onClose: () => void; onResult: (r: ResultState) => void }) {
   const [items, setItems] = useState<Movement[] | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [busyId, setBusyId] = useState<string | null>(null);
+  const [confirming, setConfirming] = useState<Movement | null>(null);
+  const [busy, setBusy] = useState(false);
+  // Anul·lacions sense confirmar, per venda: en repetir-les es fa servir el mateix identificador.
+  const uncertain = useRef(new Map<string, string>()).current;
 
   useEffect(() => {
     api
@@ -309,27 +330,65 @@ function VoidsModal({ api, onClose, onResult }: { api: TpvApi; onClose: () => vo
   }, [api]);
 
   async function voidSale(m: Movement) {
-    setBusyId(m.id);
+    const id = uncertain.get(m.id) ?? newOperationId();
+    setBusy(true);
+    setError(null);
     try {
-      const res = await api.void(newOperationId(), m.id, 'Anul·lada pel cap de barra');
+      const res = await api.void(id, m.id, 'Anul·lada pel cap de barra');
       onClose();
       onResult({ ok: true, title: 'Venda anul·lada', detail: `Retornats ${formatEuros(m.amountCents)} · saldo ${formatEuros(res.balance.availableCents)}` });
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'No s’ha pogut anul·lar');
+      const failure = voidFailure(e, m, uncertain.has(m.id));
+      if (failure.done) {
+        onClose();
+        onResult(failure.done);
+        return;
+      }
+      if (failure.uncertain) uncertain.set(m.id, id);
+      else uncertain.delete(m.id);
+      setError(failure.message);
     } finally {
-      setBusyId(null);
+      setBusy(false);
     }
   }
 
   // Mentre s'anul·la no es pot tancar: el resultat sortiria damunt d'una altra venda.
   const close = () => {
-    if (busyId === null) onClose();
+    if (!busy) onClose();
   };
+  const choose = (m: Movement | null) => {
+    setError(null);
+    setConfirming(m);
+  };
+
+  if (confirming) {
+    const goBack = () => {
+      if (!busy) choose(null);
+    };
+    return (
+      <Modal visible animationType="slide" onRequestClose={goBack}>
+        <Screen>
+          <Header title="Vols anul·lar aquesta venda?" />
+          <View style={local.confirm}>
+            <Text style={local.confirmAmount}>{formatEuros(confirming.amountCents)}</Text>
+            <Text style={ui.title}>{new Date(confirming.createdAt).toLocaleTimeString('ca-ES', { hour: '2-digit', minute: '2-digit' })}</Text>
+            <Text style={[ui.title, { textAlign: 'center' }]}>{confirming.lines.map((l) => `${l.quantity}× ${l.name}`).join(', ')}</Text>
+            <Text style={[ui.text, { textAlign: 'center' }]}>Els diners tornaran al saldo de la polsera.</Text>
+            <ErrorText message={error} />
+          </View>
+          <View style={{ padding: 16, gap: sizes.gap }}>
+            <BigButton label="Sí, anul·la la venda" tone="danger" busy={busy} onPress={() => void voidSale(confirming)} />
+            <BigButton label="No, torna enrere" disabled={busy} onPress={goBack} />
+          </View>
+        </Screen>
+      </Modal>
+    );
+  }
 
   return (
     <Modal visible animationType="slide" onRequestClose={close}>
       <Screen>
-        <Header title="Últimes operacions" right={<BigButton label="Tanca" tone="ghost" disabled={busyId !== null} onPress={close} style={local.headerButton} />} />
+        <Header title="Últimes operacions" right={<BigButton label="Tanca" tone="ghost" onPress={close} style={local.headerButton} />} />
         <ErrorText message={error} />
         <FlatList
           data={items ?? []}
@@ -350,7 +409,7 @@ function VoidsModal({ api, onClose, onResult }: { api: TpvApi; onClose: () => vo
                     {item.lines.map((l) => `${l.quantity}× ${l.name}`).join(', ')}
                   </Text>
                 </View>
-                {canVoid && <BigButton label="Anul·la" tone="danger" busy={busyId === item.id} disabled={busyId !== null} onPress={() => void voidSale(item)} style={{ minWidth: 110 }} />}
+                {canVoid && <BigButton label="Anul·la" tone="danger" onPress={() => choose(item)} style={{ minWidth: 110 }} />}
               </View>
             );
           }}
@@ -383,6 +442,23 @@ const local = StyleSheet.create({
     justifyContent: 'center',
     paddingHorizontal: 8,
   },
+  // Al costat del botó d'afegir i no a dins: un lector de pantalla no arriba als botons niats.
+  minus: {
+    position: 'absolute',
+    bottom: 6,
+    right: 6,
+    width: 56,
+    height: 52,
+    borderRadius: sizes.radius,
+    borderWidth: 1,
+    borderColor: colors.ink,
+    backgroundColor: colors.bg,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  minusText: { color: colors.ink, fontSize: 32, lineHeight: 36, fontWeight: '800' },
+  confirm: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: sizes.gap, padding: 20 },
+  confirmAmount: { color: colors.ink, fontSize: sizes.huge, fontWeight: '800' },
   qtyText: { color: colors.ink, fontSize: 18, fontWeight: '800' },
   cart: {
     flexDirection: 'row',

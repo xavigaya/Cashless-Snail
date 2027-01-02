@@ -1,10 +1,28 @@
 /** Converteix errors de l'API en missatges clars per a la pantalla de resultat. */
 import { formatEuros, type Movement } from '@cashless/shared';
 import { ApiRequestError } from './api';
-import type { BoxOfficeOperation, ReadingKind } from './attempts';
+import { isStillUncertain, type BoxOfficeOperation, type ReadingKind } from './attempts';
 import type { ResultState } from './components';
 
 export const METHOD_LABELS = { cash: 'efectiu', card: 'targeta' } as const;
+
+/** Els avisos i els errors s'han de llegir: només es tanca sol un resultat correcte sense avís. */
+export const closesAlone = (result: ResultState): boolean => result.ok && !result.warn;
+
+/** Resultat d'una anul·lació que ha fallat. `done`: el servidor ja la tenia registrada. */
+export function voidFailure(
+  error: unknown,
+  sale: Pick<Movement, 'amountCents'>,
+  wasUncertain: boolean,
+): { done: ResultState; uncertain: false } | { done: null; uncertain: boolean; message: string } {
+  if (error instanceof ApiRequestError && error.error.code === 'ALREADY_VOIDED') {
+    return { done: { ok: true, title: 'Venda anul·lada', detail: `Ja constava anul·lada: els ${formatEuros(sale.amountCents)} s’han retornat una sola vegada.` }, uncertain: false };
+  }
+  if (isStillUncertain(error, wasUncertain)) {
+    return { done: null, uncertain: true, message: 'Sense confirmar: no sabem si s’ha anul·lat. Torna-ho a provar: els diners no es retornaran dues vegades.' };
+  }
+  return { done: null, uncertain: false, message: error instanceof Error ? error.message : 'No s’ha pogut anul·lar' };
+}
 
 /** No se sap si l'operació s'ha registrat: cal repetir-la igual, perquè el servidor la reconegui. */
 export function uncertainResult(error: unknown): ResultState {

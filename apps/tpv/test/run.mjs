@@ -17,6 +17,8 @@ try {
     platform: 'node',
     format: 'cjs',
     alias: {
+      'react-native': join(here, 'stubs/react-native.ts'),
+      'react-native-nfc-manager': join(here, 'stubs/nfc-manager.ts'),
       'expo-crypto': join(here, 'stubs/expo-crypto.ts'),
       'expo-secure-store': join(here, 'stubs/expo-secure-store.ts'),
       '@react-native-async-storage/async-storage': join(here, 'stubs/async-storage.ts'),

@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: Correcció de la cistella
-El terminal SHALL permetre treure una unitat d’un producte sense buidar la cistella.
+El terminal SHALL permetre treure una unitat d’un producte sense buidar la cistella, amb un botó a la casella del producte que només es mostra si n’hi ha a la cistella.
 
 #### Scenario: Una cervesa de més
 - **WHEN** hi ha 3 cerveses i 1 aigua i l’operador treu una cervesa
@@ -14,9 +14,25 @@ El terminal SHALL demanar confirmació abans d’anul·lar una venda, mostrant-n
 - **WHEN** el cap de barra toca «Anul·la» i després cancel·la
 - **THEN** no s’envia cap anul·lació
 
+### Requirement: Anul·lació sense resposta
+Si no se sap si una anul·lació s’ha registrat, el terminal SHALL indicar-ho i permetre repetir-la. Si el servidor respon que la venda ja estava anul·lada, MUST mostrar-ho com a fet.
+
+#### Scenario: Resposta perduda
+- **WHEN** el servidor registra l’anul·lació però la resposta no arriba
+- **THEN** el terminal mostra que l’anul·lació està sense confirmar i no diu que no s’hagi fet
+
+#### Scenario: Repetició
+- **GIVEN** una anul·lació sense confirmar que el servidor havia registrat
+- **WHEN** es repeteix
+- **THEN** el terminal la mostra com a feta i els diners només s’han retornat una vegada
+
 ### Requirement: Resultats llegibles
-El text dels resultats SHALL tenir un contrast mínim de 4,5:1 amb el fons. El resultat d’una venda sense connexió MUST quedar visible fins que l’operador el toqui.
+El text dels resultats SHALL tenir un contrast mínim de 4,5:1 amb el fons. Els resultats amb avís (pantalla taronja) MUST quedar visibles fins que l’operador els toqui.
 
 #### Scenario: Venda sense connexió
 - **WHEN** es mostra la pantalla taronja
 - **THEN** el text és llegible i la pantalla no es tanca sola
+
+#### Scenario: Activació amb el preu canviat
+- **WHEN** el servidor registra un import diferent del que mostrava l’app
+- **THEN** l’avís queda visible fins que l’operador el toca

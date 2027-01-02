@@ -4,7 +4,7 @@
  * Cal una "development build" d'Expo (no funciona dins d'Expo Go).
  */
 import { Platform } from 'react-native';
-import NfcManager, { NfcTech } from 'react-native-nfc-manager';
+import NfcManager, { NfcError, NfcTech } from 'react-native-nfc-manager';
 import { isValidUid, normalizeUid } from '@cashless/shared';
 
 let started: Promise<boolean> | null = null;
@@ -33,26 +33,73 @@ export async function nfcEnabled(): Promise<boolean> {
   }
 }
 
-/**
- * Espera que s'apropi una polsera i en retorna l'UID normalitzat.
- * Retorna null si es cancel·la (cancelNfcRead) o si el xip no té un UID vàlid.
- */
-export async function readWristbandUid(): Promise<string | null> {
+/** Lectura interrompuda, o xip sense un UID vàlid. */
+export type ReadProblem = 'failed' | 'invalid';
+type Reading = { uid: string } | { problem: ReadProblem | 'cancelled' };
+
+/** Temps sense cap lectura vàlida abans de destacar el QR i el codi. */
+const SLOW_MS = 8_000;
+/** Pausa després d'un problema, perquè un lector que falla sempre no avisi sense parar. */
+const PAUSE_MS = 600;
+
+/** Cancel·lacions demanades: una lectura que acaba després d'una cancel·lació no ha fallat. */
+let cancellations = 0;
+/** La llibreria triga a deixar l'antena: una lectura nova que comencés abans podria quedar sorda. */
+let closing: Promise<unknown> = Promise.resolve();
+
+function release(): Promise<unknown> {
+  const request = NfcManager.cancelTechnologyRequest().catch(() => undefined);
+  closing = Promise.all([closing, request]);
+  return request;
+}
+
+async function readWristbandUid(): Promise<Reading> {
+  const before = cancellations;
+  await closing;
+  if (cancellations !== before) return { problem: 'cancelled' };
   try {
     await NfcManager.requestTechnology([NfcTech.NfcA, NfcTech.IsoDep, NfcTech.MifareIOS], {
       alertMessage: 'Apropa la polsera al mòbil',
     });
     const tag = await NfcManager.getTag();
     const uid = tag?.id ? normalizeUid(String(tag.id)) : null;
+    if (!uid || !isValidUid(uid)) return { problem: 'invalid' };
     if (Platform.OS === 'ios') await NfcManager.setAlertMessageIOS('Polsera llegida');
-    return uid && isValidUid(uid) ? uid : null;
-  } catch {
-    return null;
+    return { uid };
+  } catch (error) {
+    return { problem: cancellations !== before || error instanceof NfcError.UserCancel ? 'cancelled' : 'failed' };
   } finally {
-    await NfcManager.cancelTechnologyRequest().catch(() => undefined);
+    await release();
   }
 }
 
-export async function cancelNfcRead(): Promise<void> {
-  await NfcManager.cancelTechnologyRequest().catch(() => undefined);
+function cancelNfcRead(): void {
+  cancellations++;
+  void release();
+}
+
+/** Espera una polsera fins que en llegeix una o s'atura. Retorna la funció per aturar-ho. */
+export function watchWristband(handlers: { onUid: (uid: string) => void; onProblem: (problem: ReadProblem) => void; onSlow: () => void }): () => void {
+  let active = true;
+  const slow = setTimeout(handlers.onSlow, SLOW_MS);
+  void (async () => {
+    while (active) {
+      const reading = await readWristbandUid();
+      if (!active) return;
+      if ('uid' in reading) {
+        active = false;
+        clearTimeout(slow);
+        handlers.onUid(reading.uid);
+        return;
+      }
+      if (reading.problem !== 'cancelled') handlers.onProblem(reading.problem);
+      await new Promise((r) => setTimeout(r, PAUSE_MS));
+    }
+  })();
+  return () => {
+    if (!active) return;
+    active = false;
+    clearTimeout(slow);
+    cancelNfcRead();
+  };
 }

@@ -1,0 +1,163 @@
+/** Lectura, cistella, anul·lació i resultats llegibles (cobrament-clar-i-recuperable). */
+import assert from 'node:assert/strict';
+import { afterEach, beforeEach, mock, test } from 'node:test';
+import { TpvApi } from '../src/api';
+import { removeOne } from '../src/cart';
+import { closesAlone, voidFailure } from '../src/feedback';
+import { watchWristband, type ReadProblem } from '../src/nfc';
+import { resultColors } from '../src/theme';
+import { nfc, type Step } from './stubs/nfc-manager';
+
+const settle = async () => {
+  for (let i = 0; i < 20; i++) await new Promise((r) => setImmediate(r));
+};
+/** Avança el rellotge simulat a poc a poc, perquè les promeses intermèdies s'executin. */
+async function advance(ms: number) {
+  await settle();
+  for (let t = 0; t < ms; t += 100) {
+    mock.timers.tick(100);
+    await settle();
+  }
+}
+let stop: (() => void) | null = null;
+function watch(...steps: Step[]) {
+  nfc.steps = steps;
+  const seen = { uids: [] as string[], problems: [] as ReadProblem[], slow: 0 };
+  stop = watchWristband({ onUid: (uid) => seen.uids.push(uid), onProblem: (p) => seen.problems.push(p), onSlow: () => seen.slow++ });
+  return seen;
+}
+
+beforeEach(() => {
+  mock.timers.enable({ apis: ['setTimeout'] });
+  Object.assign(nfc, { steps: [], requests: 0, cancelMs: 0, closing: 0, overlapped: false });
+});
+afterEach(async () => {
+  stop?.();
+  stop = null;
+  await advance(3_000);
+  mock.timers.reset();
+});
+
+test('una lectura interrompuda avisa i continua esperant la polsera', async () => {
+  const seen = watch('error', { id: '04a23b11' });
+  await advance(2_000);
+  assert.deepEqual(seen.problems, ['failed']);
+  assert.deepEqual(seen.uids, ['04A23B11']);
+});
+
+test('un xip sense identificador vàlid avisa i no es dona per llegit', async () => {
+  const seen = watch({ id: 'zz' }, {});
+  await advance(3_000);
+  assert.deepEqual(seen.problems, ['invalid', 'invalid']);
+  assert.deepEqual(seen.uids, []);
+});
+
+test('si el lector falla sempre, els avisos no surten sense parar', async () => {
+  const seen = watch(...Array<Step>(50).fill('error'));
+  await advance(3_000);
+  assert.ok(seen.problems.length >= 2 && seen.problems.length <= 7, String(seen.problems.length));
+});
+
+test('als 8 segons sense cap lectura vàlida destaca les alternatives, i el NFC continua', async () => {
+  const seen = watch('error');
+  await advance(7_900);
+  assert.equal(seen.slow, 0);
+  await advance(200);
+  assert.equal(seen.slow, 1);
+  assert.equal(nfc.requests, 2);
+  assert.deepEqual(seen.uids, []);
+});
+
+test('cancel·lar no és una fallada: ni avisos ni més lectures', async () => {
+  const seen = watch();
+  await advance(500);
+  stop!();
+  await advance(10_000);
+  assert.deepEqual(seen, { uids: [], problems: [], slow: 0 });
+  assert.equal(nfc.requests, 1);
+});
+
+test('després d’una lectura vàlida no arriba cap més avís', async () => {
+  const seen = watch({ id: '04A23B11' });
+  await advance(10_000);
+  assert.deepEqual(seen, { uids: ['04A23B11'], problems: [], slow: 0 });
+});
+
+test('una lectura nova espera que s’hagi tancat l’anterior', async () => {
+  nfc.cancelMs = 1_000;
+  watch();
+  await advance(300);
+  stop!();
+  const seen = watch({ id: '04A23B11' });
+  await advance(5_000);
+  assert.equal(nfc.overlapped, false);
+  assert.deepEqual(seen, { uids: ['04A23B11'], problems: [], slow: 0 });
+});
+
+test('treure una unitat no toca la resta de la cistella', () => {
+  const cart = { beer: 3, water: 1 };
+  assert.deepEqual(removeOne(cart, 'beer'), { beer: 2, water: 1 });
+  assert.deepEqual(removeOne(cart, 'water'), { beer: 3 });
+  assert.deepEqual(removeOne(cart, 'altre'), cart);
+  assert.deepEqual(cart, { beer: 3, water: 1 });
+});
+
+const sale = { amountCents: 600 };
+async function voidError(...replies: (() => Promise<Response>)[]) {
+  let n = 0;
+  globalThis.fetch = (async () => replies[Math.min(n++, replies.length - 1)]!()) as typeof fetch;
+  const attempt = new TpvApi('http://prova', 't').void('v1', 'm1', 'motiu').then(
+    () => assert.fail('havia de fallar'),
+    (e: unknown) => e,
+  );
+  await advance(4_000);
+  return attempt;
+}
+const lost = async (): Promise<Response> => {
+  throw new TypeError('network');
+};
+const reply = (status: number, code: string) => async () => Response.json({ statusCode: status, code, message: 'motiu del servidor' }, { status });
+
+test('una anul·lació sense resposta queda sense confirmar', async () => {
+  const failure = voidFailure(await voidError(lost), sale, false);
+  assert.equal(failure.done, null);
+  assert.equal(failure.uncertain, true);
+  assert.match(failure.message, /Sense confirmar/);
+  // Un 429 en repetir-la no diu res de l'intent anterior.
+  const again = voidFailure(await voidError(reply(429, 'TOO_MANY_REQUESTS')), sale, true);
+  assert.equal(again.uncertain, true);
+  assert.match(again.message, /Sense confirmar/);
+});
+
+test('si ja estava anul·lada, es mostra com a feta', async () => {
+  const { done, uncertain } = voidFailure(await voidError(reply(409, 'ALREADY_VOIDED')), sale, true);
+  assert.equal(done?.ok, true);
+  assert.equal(uncertain, false);
+});
+
+test('un rebuig clar de l’anul·lació en mostra el motiu', async () => {
+  const failure = voidFailure(await voidError(reply(403, 'FORBIDDEN_FOR_ROLE')), sale, false);
+  assert.deepEqual(failure, { done: null, uncertain: false, message: 'motiu del servidor' });
+});
+
+test('només es tanquen soles les pantalles verdes', () => {
+  assert.equal(closesAlone({ ok: true, title: '' }), true);
+  assert.equal(closesAlone({ ok: true, warn: true, title: '' }), false);
+  assert.equal(closesAlone({ ok: false, title: '' }), false);
+});
+
+test('el text dels resultats té un contrast mínim de 4,5:1', () => {
+  const light = (hex: string) => {
+    const [r, g, b] = [1, 3, 5].map((i) => {
+      const c = parseInt(hex.slice(i, i + 2), 16) / 255;
+      return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+    }) as [number, number, number];
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  assert.deepEqual(Object.keys(resultColors).sort(), ['bad', 'ok', 'warn']);
+  for (const [name, { background, ink }] of Object.entries(resultColors)) {
+    const [hi, lo] = [light(background), light(ink)].sort((a, b) => b - a) as [number, number];
+    const ratio = (hi + 0.05) / (lo + 0.05);
+    assert.ok(ratio >= 4.5, `${name}: ${ratio.toFixed(2)}`);
+  }
+});

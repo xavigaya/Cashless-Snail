@@ -14,6 +14,10 @@
 - **Mantenir els colors amb significat** (verd, taronja, vermell) i ajustar-ne el to o el color del text.
 - Els 8 segons són una proposta que s’ha de validar a l’assaig.
 
+- **Botó − a la casella del producte**, al costat i no dins del botó d’afegir: un lector de pantalla no arriba als botons niats.
+- **La pantalla taronja fa servir text fosc**; la verda i la vermella, un to més fosc amb text blanc. La proporció es calcula en una prova.
+- **Cada lectura espera que s’hagi tancat l’anterior**: la llibreria triga fins a un segon a deixar l’antena, i podria deixar sorda la lectura següent.
+
 ## Risks / Trade-offs
 
 - [Una confirmació alenteix l’anul·lació] → és una acció poc freqüent i mou diners.

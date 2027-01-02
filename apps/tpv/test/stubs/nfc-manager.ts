@@ -1,0 +1,37 @@
+/** Lector NFC simulat. Cada petició fa el següent pas; si no n'hi ha, espera fins que es cancel·la. */
+class UserCancel extends Error {}
+export const NfcError = { UserCancel };
+export const NfcTech = { NfcA: 'NfcA', IsoDep: 'IsoDep', MifareIOS: 'mifare' };
+
+export type Step = { id?: string } | 'error';
+export const nfc = { steps: [] as Step[], requests: 0, cancelMs: 0, closing: 0, overlapped: false };
+
+let tag: { id?: string } | null = null;
+let pending: ((e: Error) => void) | null = null;
+
+export default {
+  isSupported: async () => true,
+  start: async () => undefined,
+  isEnabled: async () => true,
+  requestTechnology: async () => {
+    nfc.requests++;
+    if (nfc.closing > 0) nfc.overlapped = true;
+    const step = nfc.steps.shift();
+    if (step === 'error') throw new Error('transceive fail');
+    if (step) {
+      tag = step;
+      return;
+    }
+    await new Promise((_, reject) => (pending = reject));
+  },
+  getTag: async () => tag,
+  setAlertMessageIOS: async () => undefined,
+  cancelTechnologyRequest: async () => {
+    pending?.(new UserCancel());
+    pending = null;
+    if (nfc.cancelMs === 0) return;
+    nfc.closing++;
+    await new Promise((r) => setTimeout(r, nfc.cancelMs));
+    nfc.closing--;
+  },
+};
