@@ -1,12 +1,12 @@
 // Còpia i restauració amb bases de dades reals i temporals. Cal PostgreSQL (initdb, pg_dump…): vegeu carpetaEines.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { after, before, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { compara, comprova, copia, desxifra, empremta, llegeixCadena, restaura, rebutjaRepositori, sql, servidorTemporal, xifra } from './copia.mjs';
+import { compara, comprova, copia, desxifra, empremta, desaSenseSubstituir, llegeixCadena, restaura, rebutjaRepositori, sql, servidorTemporal, xifra } from './copia.mjs';
 
 const ARREL = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const CLAU = 'una clau de proves prou llarga';
@@ -93,6 +93,17 @@ test('una venda feta durant la còpia no hi entra a mitges', async () => {
   assert.equal(resultat.correcta, true);
 });
 
+test('un comptador que avança durant la còpia no la invalida, i un d’endarrerit sí', async () => {
+  const viva = await servidor.crea('comptadors', 'origen');
+  // Els comptadors no formen part de la instantània: una venda simultània els mou.
+  const bona = await copia(viva, CLAU, { despresDeBolcar: () => sql(viva, `INSERT INTO audit_log (actor_type, action) VALUES ('system', 'simultània')`) });
+  assert.equal((await comprova(bona, CLAU)).correcta, true);
+  await sql(viva, `SELECT setval('audit_log_id_seq', 1, true)`);
+  const resultat = await comprova(await copia(viva, CLAU), CLAU);
+  assert.match(resultat.diferencies.join(), /audit_log_id_seq/);
+  assert.equal(resultat.correcta, false);
+});
+
 test('amb una altra clau o el fitxer alterat no s’obre', () => {
   const dades = Buffer.from('dades');
   const xifrat = xifra(dades, CLAU);
@@ -134,6 +145,28 @@ test('una restauració que falla no deixa res a mitges', async () => {
   assert.equal(await sql(nova, `SELECT count(*) FROM pg_tables WHERE schemaname = 'public'`), '0');
 });
 
+test('si no es pot tancar l’accés públic, no queda cap taula restaurada', async () => {
+  const nova = await servidor.crea('oberta');
+  await sql(nova, `CREATE SCHEMA control; CREATE FUNCTION control.falla() RETURNS event_trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'tall simulat'; END $$;
+    CREATE EVENT TRIGGER talla ON ddl_command_start WHEN TAG IN ('REVOKE') EXECUTE FUNCTION control.falla();`);
+  await assert.rejects(restaura(bona, CLAU, nova), /tall simulat/);
+  assert.equal(await sql(nova, `SELECT count(*) FROM pg_tables WHERE schemaname = 'public'`), '0');
+  await sql(nova, `DROP EVENT TRIGGER talla`);
+  assert.equal((await restaura(bona, CLAU, nova)).correcta, true);
+});
+
+test('no substitueix mai una còpia anterior', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'copia-'));
+  try {
+    writeFileSync(join(dir, 'a'), 'nova');
+    writeFileSync(join(dir, 'b'), 'antiga');
+    assert.throws(() => desaSenseSubstituir(join(dir, 'a'), join(dir, 'b')), /EEXIST/);
+    assert.equal(readFileSync(join(dir, 'b'), 'utf8'), 'antiga');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('llegeix la cadena de Supabase sense quedar-se la contrasenya', () => {
   const esperat = { host: 'aws-1-eu-central-1.pooler.supabase.com', port: '5432', usuari: 'postgres.abc', base: 'postgres' };
   for (const c of ['[YOUR-PASSWORD]', 'p@ss:w/rd', 'simple']) {
@@ -150,6 +183,13 @@ test('no desa còpies dins de cap repositori', () => {
     mkdirSync(join(dir, '.git'));
     assert.throws(() => rebutjaRepositori(join(dir, 'a', 'b')), /repositori/);
     assert.throws(() => rebutjaRepositori(ARREL), /repositori/);
+    // Un enllaç de fora que porta a dins del repositori.
+    const fora = mkdtempSync(join(tmpdir(), 'copia-'));
+    mkdirSync(join(dir, 'dins'));
+    symlinkSync(join(dir, 'dins'), join(fora, 'enllac'), 'junction');
+    assert.throws(() => rebutjaRepositori(join(fora, 'enllac', 'nova')), /repositori/);
+    rmSync(join(fora, 'enllac'));
+    rmSync(fora, { recursive: true, force: true });
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

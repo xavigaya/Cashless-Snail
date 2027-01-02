@@ -150,7 +150,7 @@ La còpia queda a la carpeta `Cashless-copies` del teu usuari, i la segona, a l�
 ### Comprovar una còpia antiga
 
 ```powershell
-node scripts/copia/copia.mjs comprova E:\cashless-2027-08-14-093000.copia
+node scripts/copia/copia.mjs comprova E:\cashless-2027-08-14-093000-a1b2.copia
 ```
 
 ### Recuperar les dades
@@ -161,7 +161,7 @@ Es restaura sempre en un projecte **nou**, mai sobre el de producció:
 2. Restaura-hi la còpia. L’ordre demana la cadena i la contrasenya del projecte **nou**, i rebutja una base de dades que ja tingui taules:
 
    ```powershell
-   node scripts/copia/copia.mjs restaura E:\cashless-2027-08-14-093000.copia
+   node scripts/copia/copia.mjs restaura E:\cashless-2027-08-14-093000-a1b2.copia
    ```
 
 3. Espera que digui **CORRECTE**.

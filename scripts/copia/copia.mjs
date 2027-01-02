@@ -10,9 +10,9 @@
  */
 import { spawn, spawnSync } from 'node:child_process';
 import { createCipheriv, createDecipheriv, randomBytes, scryptSync } from 'node:crypto';
-import { appendFileSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, constants, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
-import { homedir, tmpdir } from 'node:os';
+import { devNull, homedir, tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { fileURLToPath } from 'node:url';
@@ -89,7 +89,7 @@ SELECT 'SELECT json_build_object(''taules'', (SELECT json_object_agg(n, json_bui
     'SELECT %L n, count(*) c, md5(coalesce(string_agg(md5(t::text), '''' ORDER BY md5(t::text) COLLATE "C"), '''')) h, %L::boolean p FROM public.%I t',
     tablename, rowsecurity, tablename), ' UNION ALL ')
   || ') x), ''disparadors'', (SELECT coalesce(json_agg(d ORDER BY d COLLATE "C"), ''[]'') FROM (SELECT tgrelid::regclass::text || ''.'' || tgname || ''.'' || tgenabled::text d FROM pg_trigger WHERE NOT tgisinternal AND tgrelid IN (SELECT oid FROM pg_class WHERE relnamespace = ''public''::regnamespace)) y)'
-  || ', ''sequencies'', (SELECT coalesce(json_agg(s ORDER BY s COLLATE "C"), ''[]'') FROM (SELECT sequencename || ''='' || coalesce(last_value::text, '''') s FROM pg_sequences WHERE schemaname = ''public'') z))'
+  || ')'
 FROM pg_tables WHERE schemaname = 'public'
 \\gexec
 `;
@@ -108,9 +108,7 @@ export function compara(original, restaurada) {
     else if (a.resum !== b.resum) diferencies.push(`${taula}: el contingut és diferent`);
     else if (a.protegida !== b.protegida) diferencies.push(`${taula}: la seguretat per files és diferent`);
   }
-  for (const [clau, nom] of [['disparadors', 'proteccions dels moviments'], ['sequencies', 'comptadors']]) {
-    if (JSON.stringify(original[clau]) !== JSON.stringify(restaurada[clau])) diferencies.push(`${nom}: són diferents`);
-  }
+  if (JSON.stringify(original.disparadors) !== JSON.stringify(restaurada.disparadors)) diferencies.push('proteccions dels moviments: són diferents');
   return diferencies;
 }
 
@@ -120,9 +118,26 @@ SELECT count(*) FROM wallets w LEFT JOIN (
 ) m ON m.wallet_id = w.id
 WHERE (w.paid_cents, w.promo_cents, w.deposit_cents) IS DISTINCT FROM (coalesce(m.paid, 0), coalesce(m.promo, 0), coalesce(m.deposit, 0))`;
 
+/**
+ * Comptadors que tornarien a donar un número ja usat. No es comparen amb l'original: PostgreSQL no els inclou
+ * en la instantània, i una venda simultània els fa avançar.
+ */
+const COMPTADORS = `
+SELECT format('SELECT %L WHERE (SELECT max(%I) FROM public.%I) > coalesce((SELECT last_value FROM pg_sequences WHERE schemaname = ''public'' AND sequencename = %L), 0)',
+  s.relname, a.attname, t.relname, s.relname)
+FROM pg_class s
+JOIN pg_depend d ON d.objid = s.oid AND d.classid = 'pg_class'::regclass AND d.refclassid = 'pg_class'::regclass AND d.deptype IN ('a', 'i')
+JOIN pg_class t ON t.oid = d.refobjid
+JOIN pg_attribute a ON a.attrelid = t.oid AND a.attnum = d.refobjsubid
+WHERE s.relkind = 'S' AND s.relnamespace = 'public'::regnamespace
+\\gexec
+`;
+
 async function avalua(original, connexio) {
   const restaurada = await empremta(connexio);
   const diferencies = compara(original, restaurada);
+  const endarrerits = await sql(connexio, COMPTADORS);
+  for (const comptador of endarrerits.split(/\r?\n/).filter(Boolean)) diferencies.push(`${comptador}: el comptador és més baix que l’últim registre`);
   const saldosQueNoQuadren = Number(await sql(connexio, SALDOS));
   return {
     diferencies,
@@ -170,13 +185,14 @@ function obre(fitxer, clau) {
 // --- Còpia i restauració -------------------------------------------------------------------------
 
 /** Copia la base de dades i en retorna el fitxer xifrat. Bolcat i empremta són del mateix instant. */
-export async function copia(connexio, clau, { abansDeBolcar } = {}) {
+export async function copia(connexio, clau, { abansDeBolcar, despresDeBolcar } = {}) {
   const sessio = engega('psql', PSQL, connexio);
   try {
     sessio.proces.stdin.write(`${PREPARA}BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY;\nSELECT pg_export_snapshot();\n`);
     const instant = await Promise.race([primeraLinia(sessio), sessio.final.then(() => Promise.reject(new Error('La base de dades ha tancat la connexió.')))]);
     await abansDeBolcar?.();
     const bolcat = await executa('pg_dump', ['--schema=public', '--no-owner', '--no-privileges', '--format=custom', `--snapshot=${instant}`], connexio);
+    await despresDeBolcar?.();
     const abans = Buffer.concat(sessio.sortida).length;
     sessio.proces.stdin.end(`${EMPREMTA}COMMIT;\n`);
     const text = (await sessio.final).subarray(abans).toString('utf8').trim();
@@ -203,8 +219,8 @@ function primeraLinia({ proces, sortida }) {
   });
 }
 
-/** Restaura el bolcat tot o gens, en una base de dades sense taules. */
-async function aboca(bolcat, connexio) {
+/** Restaura el bolcat en una base de dades sense taules. Amb `tancament` (SQL), tot va en una sola transacció: o tot o res. */
+async function aboca(bolcat, connexio, tancament = '') {
   const taules = Number(await sql(connexio, `SELECT count(*) FROM pg_tables WHERE schemaname = 'public'`));
   if (taules > 0) throw new Error('Aquesta base de dades ja té taules. Només es pot restaurar en una de nova i buida.');
   // L'esquema «public» ja existeix a qualsevol base de dades nova: se'n salta la creació.
@@ -213,7 +229,8 @@ async function aboca(bolcat, connexio) {
   try {
     const llista = join(dir, 'index.txt');
     writeFileSync(llista, index.split(/\r?\n/).filter((l) => !/ (SCHEMA - public|COMMENT - SCHEMA public) /.test(l)).join('\n'));
-    await executa('pg_restore', ['--no-owner', '--no-privileges', '--exit-on-error', '--single-transaction', `--use-list=${llista}`, `--dbname=${connexio.base}`], connexio, bolcat);
+    const ordres = await executa('pg_restore', ['--no-owner', '--no-privileges', `--use-list=${llista}`, '--file=-'], undefined, bolcat);
+    await executa('psql', ['--single-transaction', '-o', devNull, ...PSQL], connexio, Buffer.concat([ordres, Buffer.from(`\nRESET search_path;\n${tancament}`)]));
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -235,10 +252,11 @@ export async function comprova(fitxer, clau) {
 /** Restaura una còpia en una base de dades nova i en torna a tancar l'accés públic. */
 export async function restaura(fitxer, clau, connexio) {
   const { original, bolcat } = obre(fitxer, clau);
-  await aboca(bolcat, connexio);
   // El bolcat no porta permisos: a Supabase, les taules noves neixen obertes als rols públics.
-  await sql(connexio, readFileSync(join(ARREL, 'apps/api/migrations/0003_tancar_api_publica.sql'), 'utf8'));
-  await sql(connexio, `REVOKE EXECUTE ON ALL FUNCTIONS IN SCHEMA public FROM PUBLIC; ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC;`);
+  const tancament = `${readFileSync(join(ARREL, 'apps/api/migrations/0003_tancar_api_publica.sql'), 'utf8')}
+REVOKE EXECUTE ON ALL FUNCTIONS IN SCHEMA public FROM PUBLIC;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC;\n`;
+  await aboca(bolcat, connexio, tancament);
   return avalua(original, connexio);
 }
 
@@ -306,11 +324,17 @@ export function llegeixCadena(text) {
 
 /** El repositori és públic: una còpia no hi ha d'entrar mai. */
 export function rebutjaRepositori(carpeta) {
-  for (let dir = resolve(carpeta); ; dir = dirname(dir)) {
+  // La carpeta pot no existir encara, i un enllaç pot portar a un altre lloc: es mira la ruta real del que ja existeix.
+  let existent = resolve(carpeta);
+  while (!existsSync(existent) && dirname(existent) !== existent) existent = dirname(existent);
+  for (let dir = existsSync(existent) ? realpathSync(existent) : existent; ; dir = dirname(dir)) {
     if (existsSync(join(dir, '.git'))) throw new Error(`La carpeta ${resolve(carpeta)} és dins d’un repositori (${dir}). Desa les còpies en un altre lloc.`);
     if (dirname(dir) === dir) return;
   }
 }
+
+/** Copia un fitxer, però falla si la destinació ja existeix. */
+export const desaSenseSubstituir = (de, a) => copyFileSync(de, a, constants.COPYFILE_EXCL);
 
 async function pregunta(text) {
   const rl = createInterface({ input: process.stdin, output: process.stdout });
@@ -382,7 +406,7 @@ async function fes(opcions) {
 
   console.log('Copiant…');
   const fitxer = await copia(connexio, clau);
-  const nom = `cashless-${ara()}`;
+  const nom = `cashless-${ara()}-${randomBytes(2).toString('hex')}`;
   const provisional = join(carpeta, `${nom}-sense-comprovar.copia`);
   writeFileSync(provisional, fitxer, { mode: 0o600, flag: 'wx' });
   console.log('Comprovant-la en una base de dades temporal…');
@@ -390,11 +414,12 @@ async function fes(opcions) {
   mostra(resultat);
   if (!resultat.correcta) return;
   const final = join(carpeta, `${nom}.copia`);
-  renameSync(provisional, final);
+  desaSenseSubstituir(provisional, final);
+  rmSync(provisional);
   console.log(`Desada a ${final}`);
   if (opcions.segona) {
     const segona = join(resolve(opcions.segona), basename(final));
-    copyFileSync(final, segona);
+    desaSenseSubstituir(final, segona);
     if (!readFileSync(segona).equals(fitxer)) throw new Error(`La segona còpia, ${segona}, no és igual. Torna-la a copiar.`);
     console.log(`Segona còpia a ${segona}`);
   }
