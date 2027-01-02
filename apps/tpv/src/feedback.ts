@@ -48,8 +48,25 @@ export const discardText = (kind: BoxOfficeOperation['kind']): string =>
     ? 'Pot ser que ja estigui registrada. Si després la polsera surt amb el saldo a zero, avisa el responsable abans de lliurar diners. Vols descartar-la?'
     : 'Pot ser que ja estigui registrada. Mira el saldo de la polsera abans de tornar a cobrar. Vols descartar-la?';
 
-/** Devolució confirmada: es lliura l'import que ha registrat el servidor. */
-export function refundResult(movement: Pick<Movement, 'amountCents'>, alreadyRecorded: boolean): ResultState {
+/**
+ * Devolució confirmada: es lliura l'import que ha registrat el servidor. Entre l'intent perdut i la repetició,
+ * però, es pot haver anul·lat o tancat la caixa d'on havien de sortir els diners.
+ */
+export function refundResult(
+  movement: Pick<Movement, 'amountCents' | 'voidedByMovementId' | 'shiftId'>,
+  alreadyRecorded: boolean,
+  currentShiftId: string,
+): ResultState {
+  if (movement.voidedByMovementId) {
+    return { ok: false, title: 'Devolució anul·lada', detail: 'No lliuris diners: s’havia registrat, però s’ha anul·lat i el saldo ha tornat a la polsera.' };
+  }
+  if (movement.shiftId !== currentShiftId) {
+    return {
+      ok: false,
+      title: 'És d’una altra caixa',
+      detail: `Ja s’havia registrat en una caixa que no és la teva. No lliuris els ${formatEuros(movement.amountCents)} d’aquest calaix: avisa el responsable perquè comprovi si es van lliurar.`,
+    };
+  }
   const give = `Lliura ${formatEuros(movement.amountCents)} en efectiu`;
   return {
     ok: true,

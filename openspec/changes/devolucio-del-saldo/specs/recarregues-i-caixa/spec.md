@@ -30,6 +30,16 @@ El terminal SHALL indicar que es lliuri l’efectiu només quan el servidor ha c
 - **WHEN** l’operador la repeteix, encara que el període ja s’hagi acabat
 - **THEN** es retorna el resultat original i la pantalla indica lliurar 7 € només si encara no s’havien lliurat
 
+#### Scenario: Anul·lada abans de repetir-la
+- **GIVEN** una devolució registrada sense resposta que un administrador ja ha anul·lat
+- **WHEN** l’operador la repeteix
+- **THEN** la pantalla indica que no es lliurin diners i que el saldo ha tornat a la polsera
+
+#### Scenario: Caixa diferent
+- **GIVEN** una devolució registrada sense resposta en un torn que ja s’ha tancat
+- **WHEN** es repeteix en un altre torn
+- **THEN** la pantalla indica que no es lliurin diners d’aquest calaix i que s’avisi el responsable
+
 #### Scenario: Sense connexió
 - **WHEN** es demana una devolució i el servidor no respon
 - **THEN** la pantalla indica que encara no es lliurin diners

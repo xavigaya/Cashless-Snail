@@ -156,6 +156,8 @@ export interface Movement {
   terminalId: string | null;
   operatorId: string | null;
   operatorName: string | null;
+  /** Torn de caixa on compta l'efectiu, si és una operació de taquilla. */
+  shiftId: string | null;
   reversesMovementId: string | null;
   voidedByMovementId: string | null;
   reason: string | null;

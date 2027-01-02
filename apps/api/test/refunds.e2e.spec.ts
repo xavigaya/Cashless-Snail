@@ -37,7 +37,8 @@ describe('Devolució del saldo', () => {
     await resetDatabase();
     await createPlatformAdmin('admin@test.cat', 'contrasenya-de-proves');
     server = await createTestServer();
-    const api = new Client(server.url);
+    // Adreça pròpia: a l'Edge Function, les altres proves ja han esgotat el límit d'intents de la seva.
+    const api = new Client(server.url, { 'X-Forwarded-For': '203.0.113.7' });
     const login = await api.post('/auth/login', { email: 'admin@test.cat', password: 'contrasenya-de-proves' }).expect(200);
     admin = api.with({ Authorization: `Bearer ${login.body.token}` });
     const org = (await admin.post('/organizations', { name: 'Comissió', taxRegime: 'association' }).expect(201)).body.id;
@@ -214,10 +215,14 @@ describe('Devolució del saldo', () => {
       const w = await wristband(800);
       const cash = await expected();
       const before = await summary();
-      const id = (await refund(w, 800).expect(201)).body.movement.id as string;
+      const id = newId();
+      await refund(w, 800, 100, id).expect(201);
       expect((await bar.post('/tpv/voids', { id: newId(), movementId: id, reason: 'error' })).status).toBe(403);
       const res = await admin.post(`${event}/voids`, { id: newId(), movementId: id, reason: 'feta per error' }).expect(201);
       expect(res.body.balance.paidCents).toBe(800);
+      // Un terminal que la repeteix ha de saber que ja no s'ha de lliurar res.
+      const again = await refund(w, 800, 100, id).expect(201);
+      expect(again.body).toMatchObject({ replayed: true, movement: { voidedByMovementId: res.body.movement.id }, balance: { paidCents: 800 } });
       expect(await expected()).toBe(cash);
       const after = await summary();
       expect([after.refundsCents, after.refundFeesCents]).toEqual([before.refundsCents, before.refundFeesCents]);
@@ -234,7 +239,8 @@ describe('Devolució del saldo', () => {
       const closed = await box.post(`/tpv/shift/${shift.id}/close`, { declaredCashCents: cash }).expect(200);
       expect(closed.body.differenceCents).toBe(0);
       expect((await refund(other, 800).expect(422)).body.code).toBe('SHIFT_NOT_OPEN');
-      expect((await refund(w, 800, 100, id).expect(201)).body.replayed).toBe(true);
+      // I diu de quina caixa va sortir, perquè no es pagui des d'una altra.
+      expect((await refund(w, 800, 100, id).expect(201)).body).toMatchObject({ replayed: true, movement: { shiftId: shift.id } });
     });
 
     it('els saldos coincideixen amb la suma dels moviments', async () => {
