@@ -7,5 +7,5 @@
 
 ## 2. Verificació
 
-- [ ] 2.1 Passar les proves a Node i a l’Edge Function
-- [ ] 2.2 Després del desplegament, esborrar un producte de prova sense vendes des del backoffice publicat
+- [x] 2.1 Passar les proves a Node i a l’Edge Function
+- [x] 2.2 Després del desplegament, esborrar un producte de prova sense vendes des del backoffice publicat

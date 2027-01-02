@@ -54,7 +54,7 @@ Backoffice (React) ───────────┘
 
 ## Mancances
 
-M1 i M2 estan corregides a `main` i provades en un Android amb polseres; cada mòbil necessita la versió nova de l'app. M4 està corregida i desplegada.
+M1 i M2 estan corregides a `main` i provades en un Android amb polseres; cada mòbil necessita la versió nova de l'app. M4 i M6 estan corregides i desplegades.
 
 | # | Gravetat | Mancança | Evidència | Resposta |
 | --- | --- | --- | --- | --- |
