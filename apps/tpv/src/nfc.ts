@@ -45,11 +45,11 @@ const PAUSE_MS = 600;
 /** Cancel·lacions demanades: una lectura que acaba després d'una cancel·lació no ha fallat. */
 let cancellations = 0;
 /** La llibreria triga a deixar l'antena: una lectura nova que comencés abans podria quedar sorda. */
-let closing: Promise<unknown> = Promise.resolve();
+let closing: Promise<void> = Promise.resolve();
 
 function release(): Promise<unknown> {
   const request = NfcManager.cancelTechnologyRequest().catch(() => undefined);
-  closing = Promise.all([closing, request]);
+  closing = Promise.all([closing, request]).then(() => undefined);
   return request;
 }
 

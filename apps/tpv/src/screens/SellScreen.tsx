@@ -5,7 +5,7 @@
  * Sense connexió es pot continuar cobrant fins al límit de l'esdeveniment (vegeu offline.ts).
  */
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { FlatList, Modal, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { FlatList, Modal, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { formatEuros, MOVEMENT_TYPE_LABELS, type Movement, type OperatorSession, type Product, type TerminalContext, type WristbandRef } from '@cashless/shared';
 import { ApiRequestError, newOperationId, type TpvApi } from '../api';
 import { BigButton, ErrorText, Header, ResultOverlay, Screen, styles as ui, WaitOverlay, type ResultState } from '../components';
@@ -369,13 +369,13 @@ function VoidsModal({ api, onClose, onResult }: { api: TpvApi; onClose: () => vo
       <Modal visible animationType="slide" onRequestClose={goBack}>
         <Screen>
           <Header title="Vols anul·lar aquesta venda?" />
-          <View style={local.confirm}>
+          <ScrollView contentContainerStyle={local.confirm}>
             <Text style={local.confirmAmount}>{formatEuros(confirming.amountCents)}</Text>
             <Text style={ui.title}>{new Date(confirming.createdAt).toLocaleTimeString('ca-ES', { hour: '2-digit', minute: '2-digit' })}</Text>
             <Text style={[ui.title, { textAlign: 'center' }]}>{confirming.lines.map((l) => `${l.quantity}× ${l.name}`).join(', ')}</Text>
             <Text style={[ui.text, { textAlign: 'center' }]}>Els diners tornaran al saldo de la polsera.</Text>
-            <ErrorText message={error} />
-          </View>
+          </ScrollView>
+          <ErrorText message={error} />
           <View style={{ padding: 16, gap: sizes.gap }}>
             <BigButton label="Sí, anul·la la venda" tone="danger" busy={busy} onPress={() => void voidSale(confirming)} />
             <BigButton label="No, torna enrere" disabled={busy} onPress={goBack} />
@@ -457,7 +457,7 @@ const local = StyleSheet.create({
     justifyContent: 'center',
   },
   minusText: { color: colors.ink, fontSize: 32, lineHeight: 36, fontWeight: '800' },
-  confirm: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: sizes.gap, padding: 20 },
+  confirm: { flexGrow: 1, alignItems: 'center', justifyContent: 'center', gap: sizes.gap, padding: 20 },
   confirmAmount: { color: colors.ink, fontSize: sizes.huge, fontWeight: '800' },
   qtyText: { color: colors.ink, fontSize: 18, fontWeight: '800' },
   cart: {
