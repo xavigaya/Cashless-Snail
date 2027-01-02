@@ -180,3 +180,15 @@ test('una venda antiga sense resposta no escurça l’espera si el servidor ha r
   const { ms } = await timed(a.sale('b', ref, []));
   assert.ok(ms > 5_000 && ms <= 6_000, String(ms));
 });
+
+test('una venda sense resposta no compta si una petició anterior rep resposta mentre la venda espera', async () => {
+  const a = api();
+  reply = after(1_000, 200, []);
+  const sync = timed(a.recent());
+  reply = hang;
+  await timed(a.sale('a', ref, []));
+  assert.equal((await sync).error, null);
+  assert.equal(a.isReachable(), true);
+  const { ms } = await timed(a.sale('b', ref, []));
+  assert.ok(ms > 5_000 && ms <= 6_000, String(ms));
+});

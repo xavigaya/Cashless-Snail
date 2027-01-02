@@ -216,9 +216,10 @@ export class TpvApi {
   /** Anota si el servidor ha respost. Un rebuig també és una resposta. */
   private track(path: string, order: number, answered: boolean): void {
     if (answered) {
-      this.answeredAt = Math.max(this.answeredAt, order);
+      // Cap petició ja començada ara pot dir res de més nou que aquesta resposta.
+      this.answeredAt = this.started;
       this.saleUnanswered = false;
-    } else if (order < this.answeredAt) return;
+    } else if (order <= this.answeredAt) return;
     else if (path === SALES_PATH) this.saleUnanswered = true;
     if (this.reachable === answered) return;
     this.reachable = answered;
