@@ -14,7 +14,7 @@
 ## 3. Verificació
 
 - [x] 3.1 Provar contra l’API real el cas «registrada però resposta 504» per a venda, recàrrega i activació
-- [ ] 3.2 Repetir-ho en un Android amb polseres i comprovar el llibre de moviments
+- [x] 3.2 Repetir-ho en un Android amb polseres i comprovar el llibre de moviments
 
 ## 4. Correccions de la revisió amb Codex
 
