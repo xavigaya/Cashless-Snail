@@ -17,6 +17,13 @@ export const colors = {
   warn: '#E0A63A',
 };
 
+/** Pantalles de resultat: cal llegir-les d'un cop d'ull i a ple sol. Contrast mínim de 4,5:1, comprovat amb una prova. */
+export const resultColors = {
+  ok: { background: '#217547', ink: '#FFFFFF' },
+  warn: { background: '#E0A63A', ink: '#0F2A22' },
+  bad: { background: '#B8362E', ink: '#FFFFFF' },
+};
+
 export const sizes = {
   gap: 12,
   radius: 14,

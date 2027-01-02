@@ -61,7 +61,7 @@ export class SaleAttempts {
     return uncertain;
   }
 
-  /** La cistella ha canviat o ja s'ha cobrat: la propera venda és una altra. */
+  /** La cistella s'ha buidat (amb «Esborra» o unitat per unitat) o ja s'ha cobrat: la propera venda és una altra. */
   clear(): void {
     this.uncertain.clear();
   }
@@ -69,6 +69,20 @@ export class SaleAttempts {
   private key(wristband: WristbandRef, cart: string): string {
     return `${wristbandKey(wristband)}|${cart}`;
   }
+}
+
+/** Anul·lacions sense confirmar, per venda: identificador de l'operació i venda que s'anul·la. */
+export type UncertainVoids<T> = Map<string, { id: string; sale: T }>;
+
+/** Oblida les anul·lacions que el servidor ja mostra com a fetes. */
+export function settleVoids<T>(recent: { id: string; voidedByMovementId: string | null }[], uncertain: UncertainVoids<T>): void {
+  for (const m of recent) if (m.voidedByMovementId) uncertain.delete(m.id);
+}
+
+/** Últimes operacions, amb les anul·lacions sense confirmar que ja no hi surten al davant. */
+export function withUncertainVoids<T extends { id: string }>(recent: T[], uncertain: UncertainVoids<T>): T[] {
+  const listed = new Set(recent.map((m) => m.id));
+  return [...[...uncertain.values()].map((u) => u.sale).filter((m) => !listed.has(m.id)), ...recent];
 }
 
 /** Recàrrega o activació enviada que encara no s'ha confirmat. */

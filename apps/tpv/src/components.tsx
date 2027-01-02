@@ -1,9 +1,10 @@
 /** Components bàsics de la interfície del terminal. */
-import { useEffect, type ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import { ActivityIndicator, Image, Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
-import { colors, sizes } from './theme';
+import { closesAlone } from './feedback';
+import { colors, resultColors, sizes } from './theme';
 
 export function Screen({ children }: { children: ReactNode }) {
   return (
@@ -149,23 +150,31 @@ export function WaitOverlay({ title }: { title: string | null }) {
 
 /** Pantalla completa verda, taronja o vermella amb el resultat d'una operació. */
 export function ResultOverlay({ result, onDismiss }: { result: ResultState | null; onDismiss: () => void }) {
+  // La pantalla es repinta sovint (cua de vendes): només un resultat nou ha de vibrar o engegar el temporitzador.
+  const dismiss = useRef(onDismiss);
+  useEffect(() => {
+    dismiss.current = onDismiss;
+  }, [onDismiss]);
   useEffect(() => {
     if (!result) return;
-    void Haptics.notificationAsync(result.ok ? Haptics.NotificationFeedbackType.Success : Haptics.NotificationFeedbackType.Error).catch(
+    void Haptics.notificationAsync(
+      !result.ok ? Haptics.NotificationFeedbackType.Error : result.warn ? Haptics.NotificationFeedbackType.Warning : Haptics.NotificationFeedbackType.Success,
+    ).catch(
       () => undefined,
     );
-    if (!result.ok) return;
-    const timer = setTimeout(onDismiss, 2500);
+    if (!closesAlone(result)) return;
+    const timer = setTimeout(() => dismiss.current(), 2500);
     return () => clearTimeout(timer);
-  }, [result, onDismiss]);
+  }, [result]);
 
   if (!result) return null;
+  const { background, ink } = resultColors[!result.ok ? 'bad' : result.warn ? 'warn' : 'ok'];
   return (
-    <Pressable style={[StyleSheet.absoluteFill, styles.overlay, { backgroundColor: !result.ok ? colors.bad : result.warn ? colors.warn : colors.ok }]} onPress={onDismiss}>
-      <Text style={styles.overlayIcon}>{result.ok ? '✓' : '✕'}</Text>
-      <Text style={styles.overlayTitle}>{result.title}</Text>
-      {result.detail ? <Text style={styles.overlayDetail}>{result.detail}</Text> : null}
-      <Text style={styles.overlayHint}>Toca per continuar</Text>
+    <Pressable style={[StyleSheet.absoluteFill, styles.overlay, { backgroundColor: background }]} onPress={onDismiss}>
+      <Text style={[styles.overlayIcon, { color: ink }]}>{!result.ok ? '✕' : result.warn ? '!' : '✓'}</Text>
+      <Text style={[styles.overlayTitle, { color: ink }]}>{result.title}</Text>
+      {result.detail ? <Text style={[styles.overlayDetail, { color: ink }]}>{result.detail}</Text> : null}
+      <Text style={[styles.overlayHint, { color: ink }]}>Toca per continuar</Text>
     </Pressable>
   );
 }
@@ -211,8 +220,8 @@ export const styles = StyleSheet.create({
   },
   padText: { color: colors.ink, fontSize: 28, fontWeight: '600' },
   overlay: { alignItems: 'center', justifyContent: 'center', padding: 24, zIndex: 10 },
-  overlayIcon: { color: '#fff', fontSize: 110, fontWeight: '800' },
+  overlayIcon: { fontSize: 110, fontWeight: '800' },
   overlayTitle: { color: '#fff', fontSize: sizes.huge, fontWeight: '800', textAlign: 'center' },
   overlayDetail: { color: '#fff', fontSize: 22, marginTop: 12, textAlign: 'center' },
-  overlayHint: { color: '#fff', opacity: 0.8, marginTop: 40, fontSize: 16 },
+  overlayHint: { marginTop: 40, fontSize: 16 },
 });
