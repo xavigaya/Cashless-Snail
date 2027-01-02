@@ -128,8 +128,6 @@ export function BoxOfficeScreen({
 
   /** Envia una operació nova, o repeteix amb el mateix identificador la que no s'havia confirmat. */
   async function send(op: BoxOfficeOperation) {
-    if (shift.kind !== 'mine') return;
-    const shiftId = shift.shift.id;
     setBusy(true);
     const isRetry = unconfirmedOperations.has(op.id);
     try {
@@ -150,7 +148,7 @@ export function BoxOfficeScreen({
       } else if (op.kind === 'refund') {
         const res = await api.refund(op.id, op.wristband, op.paidCents!, op.paidCents! - op.amountCents);
         balance = res.balance;
-        success = refundResult(res.movement, isRetry && res.replayed, shiftId);
+        success = refundResult(res, isRetry && res.replayed);
       } else {
         const res = await api.activate(op.id, op.wristband, op.method);
         balance = res.balance;

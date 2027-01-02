@@ -156,8 +156,6 @@ export interface Movement {
   terminalId: string | null;
   operatorId: string | null;
   operatorName: string | null;
-  /** Torn de caixa on compta l'efectiu, si és una operació de taquilla. */
-  shiftId: string | null;
   reversesMovementId: string | null;
   voidedByMovementId: string | null;
   reason: string | null;
@@ -184,6 +182,11 @@ export interface RefundQuote {
   paidCents: number;
   feeCents: number;
   amountCents: number;
+}
+
+export interface RefundResult extends OperationResult {
+  /** Si compta en la caixa que l'operador té oberta ara. En una repetició, aquella caixa ja pot estar tancada. */
+  fromOpenShift: boolean;
 }
 
 export interface ActivationResult {

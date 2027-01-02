@@ -86,7 +86,6 @@ export async function loadMovements(db: Queryable, ids: string[]): Promise<Movem
         terminalId: m.terminalId,
         operatorId: m.operatorId,
         operatorName,
-        shiftId: m.shiftId,
         reversesMovementId: m.reversesMovementId,
         voidedByMovementId: voidedBy.get(m.id) ?? null,
         reason: m.reason,

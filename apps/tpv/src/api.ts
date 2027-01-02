@@ -17,6 +17,7 @@ import type {
   PairResult,
   Product,
   RefundQuote,
+  RefundResult,
   TerminalContext,
   WristbandRef,
 } from '@cashless/shared';
@@ -165,7 +166,7 @@ export class TpvApi {
   }
 
   refund(id: string, wristband: WristbandRef, paidCents: number, feeCents: number) {
-    return this.request<OperationResult>('POST', '/tpv/refunds', { id, wristband, paidCents, feeCents, clientCreatedAt: new Date().toISOString() }, true);
+    return this.request<RefundResult>('POST', '/tpv/refunds', { id, wristband, paidCents, feeCents, clientCreatedAt: new Date().toISOString() }, true);
   }
 
   activate(id: string, wristband: WristbandRef, method: 'cash' | 'card') {

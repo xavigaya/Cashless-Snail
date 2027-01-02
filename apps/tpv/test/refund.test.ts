@@ -17,23 +17,23 @@ const refund: BoxOfficeOperation = {
   paidCents: 800,
   method: 'cash',
 };
-const recorded = { amountCents: 700, voidedByMovementId: null, shiftId: 'c1' };
+const recorded = { movement: { amountCents: 700, voidedByMovementId: null }, fromOpenShift: true };
 const error = (code: ErrorCode, statusCode = 422, message = 'x') => new ApiRequestError({ statusCode, code, message });
 
 test('devolució: només es diu de lliurar l’efectiu que ha registrat el servidor, i l’avís no es tanca sol', () => {
-  const first = refundResult(recorded, false, 'c1');
+  const first = refundResult(recorded, false);
   assert.equal(first.ok, true);
   assert.match(first.detail ?? '', /^Lliura 7,00.*efectiu/);
   assert.equal(closesAlone(first), false);
-  const again = refundResult(recorded, true, 'c1');
+  const again = refundResult(recorded, true);
   assert.match(again.detail ?? '', /Lliura 7,00.*només si encara no/);
 });
 
 test('devolució repetida que ja s’ha anul·lat, o que és d’una altra caixa: no es diu de lliurar diners', () => {
-  const voided = refundResult({ ...recorded, voidedByMovementId: 'v' }, true, 'c1');
+  const voided = refundResult({ ...recorded, movement: { amountCents: 700, voidedByMovementId: 'v' } }, true);
   assert.equal(voided.ok, false);
   assert.match(voided.detail ?? '', /No lliuris diners.*saldo ha tornat a la polsera/);
-  const older = refundResult(recorded, true, 'c2');
+  const older = refundResult({ ...recorded, fromOpenShift: false }, true);
   assert.equal(older.ok, false);
   assert.match(older.detail ?? '', /No lliuris els 7,00.*responsable/);
   assert.doesNotMatch(older.detail ?? '', /Lliura /);

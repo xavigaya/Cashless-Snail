@@ -23,6 +23,7 @@ import {
   type PaymentMethod,
   type RefundInput,
   type RefundQuote,
+  type RefundResult,
   type SaleInput,
   type TopupInput,
   type VoidInput,
@@ -33,6 +34,7 @@ import { conflict, DomainError, forbidden, notFound, unprocessable } from '../co
 import { isUniqueViolation, type Db, type Queryable, type Tx } from '../db/db';
 import {
   cashShifts,
+  events,
   movementLines,
   movements,
   products,
@@ -333,7 +335,7 @@ export class LedgerService {
   }
 
   /** Retorna en efectiu tot el saldo pagat, menys el cost de gestió. El saldo regal no es toca. */
-  async refund(ctx: OperationContext, input: RefundInput): Promise<OperationResult> {
+  async refund(ctx: OperationContext, input: RefundInput): Promise<RefundResult> {
     const requestHash = this.hash({
       type: 'refund',
       eventId: ctx.event.id,
@@ -341,18 +343,24 @@ export class LedgerService {
       paidCents: input.paidCents,
       feeCents: input.feeCents,
     });
+    const replay = async (tx: Tx): Promise<RefundResult> => {
+      const [original] = await tx.select({ shiftId: movements.shiftId }).from(movements).where(eq(movements.id, input.id)).limit(1);
+      return { ...(await this.replaySingle(tx, input.id, ctx)), fromOpenShift: !!ctx.shiftId && original!.shiftId === ctx.shiftId };
+    };
 
-    return this.idempotent(input.id, requestHash, (tx) => this.replaySingle(tx, input.id, ctx), async (tx) => {
-      this.assertRefundsOpen(ctx.event);
+    return this.idempotent(input.id, requestHash, replay, async (tx) => {
       await this.assertShiftOpen(tx, ctx);
       const wristband = await this.requireActiveWristband(tx, input.wristband);
       const wallet = await this.lockWallet(tx, wristband.id, ctx.event.organizationId, false);
       this.assertWalletActive(wallet);
       await this.assertActivated(tx, wallet, ctx.event);
 
-      const amountCents = this.refundableCents(ctx.event, wallet!);
+      // Les condicions es llegeixen amb el saldo ja bloquejat: poden haver canviat mentre s'esperava.
+      const [event] = await tx.select().from(events).where(eq(events.id, ctx.event.id)).for('share');
+      this.assertRefundsOpen(event!);
+      const amountCents = this.refundableCents(event!, wallet!);
       const { paidCents } = wallet!;
-      const feeCents = ctx.event.refundFeeCents;
+      const feeCents = event!.refundFeeCents;
       if (input.paidCents !== paidCents || input.feeCents !== feeCents) {
         throw unprocessable('REFUND_CHANGED', 'El saldo o el cost de la devolució han canviat', { paidCents, feeCents });
       }
@@ -370,7 +378,7 @@ export class LedgerService {
         clientCreatedAt: input.clientCreatedAt,
       });
 
-      return { movement: await loadMovement(tx, input.id), balance: toBalance(wristband, updated, true), replayed: false };
+      return { movement: await loadMovement(tx, input.id), balance: toBalance(wristband, updated, true), replayed: false, fromOpenShift: true };
     });
   }
 

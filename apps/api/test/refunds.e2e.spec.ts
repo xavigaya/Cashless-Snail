@@ -132,7 +132,7 @@ describe('Devolució del saldo', () => {
       // Es va perdre la resposta i es repeteix amb el període ja acabat.
       await admin.patch(event, { refundsFrom: at(-9), refundsUntil: at(-3) }).expect(200);
       const again = await refund(w, 800, 100, id).expect(201);
-      expect(again.body).toMatchObject({ replayed: true, movement: { id, amountCents: 700 } });
+      expect(again.body).toMatchObject({ replayed: true, fromOpenShift: true, movement: { id, amountCents: 700 } });
       await admin.patch(event, open).expect(200);
       expect((await refund(w, 800, 0, id).expect(409)).body.code).toBe('MOVEMENT_CONFLICT');
       expect(await expected()).toBe(cash - 700);
@@ -143,6 +143,24 @@ describe('Devolució del saldo', () => {
       const stale = await refund(w, 900).expect(422);
       expect(stale.body).toMatchObject({ code: 'REFUND_CHANGED', details: { paidCents: 800, feeCents: 100 } });
       expect((await refund(w, 800, 50).expect(422)).body.code).toBe('REFUND_CHANGED');
+      expect((await balance(w)).paidCents).toBe(800);
+    });
+
+    it('fa servir les condicions vigents encara que canviïn mentre espera', async () => {
+      const w = await wristband(800);
+      const db = testSql();
+      try {
+        let pending!: Promise<{ status: number; body: { code: string } }>;
+        await db.begin(async (tx) => {
+          await tx`UPDATE events SET refund_fee_cents = 200 WHERE id = ${event.split('/')[2]!}`;
+          pending = refund(w, 800).then((r) => r);
+          await new Promise((r) => setTimeout(r, 500));
+        });
+        expect((await pending).body.code).toBe('REFUND_CHANGED');
+      } finally {
+        await db.end({ timeout: 5 });
+        await admin.patch(event, open).expect(200);
+      }
       expect((await balance(w)).paidCents).toBe(800);
     });
 
@@ -240,7 +258,7 @@ describe('Devolució del saldo', () => {
       expect(closed.body.differenceCents).toBe(0);
       expect((await refund(other, 800).expect(422)).body.code).toBe('SHIFT_NOT_OPEN');
       // I diu de quina caixa va sortir, perquè no es pagui des d'una altra.
-      expect((await refund(w, 800, 100, id).expect(201)).body).toMatchObject({ replayed: true, movement: { shiftId: shift.id } });
+      expect((await refund(w, 800, 100, id).expect(201)).body).toMatchObject({ replayed: true, fromOpenShift: false });
     });
 
     it('els saldos coincideixen amb la suma dels moviments', async () => {

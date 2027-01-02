@@ -1,5 +1,5 @@
 /** Converteix errors de l'API en missatges clars per a la pantalla de resultat. */
-import { formatEuros, type Movement } from '@cashless/shared';
+import { formatEuros, type Movement, type RefundResult } from '@cashless/shared';
 import { ApiRequestError } from './api';
 import { isStillUncertain, type BoxOfficeOperation, type ReadingKind, type Unrepeatable } from './attempts';
 import type { ResultState } from './components';
@@ -53,18 +53,17 @@ export const discardText = (kind: BoxOfficeOperation['kind']): string =>
  * però, es pot haver anul·lat o tancat la caixa d'on havien de sortir els diners.
  */
 export function refundResult(
-  movement: Pick<Movement, 'amountCents' | 'voidedByMovementId' | 'shiftId'>,
+  { movement, fromOpenShift }: { movement: Pick<Movement, 'amountCents' | 'voidedByMovementId'> } & Pick<RefundResult, 'fromOpenShift'>,
   alreadyRecorded: boolean,
-  currentShiftId: string,
 ): ResultState {
   if (movement.voidedByMovementId) {
     return { ok: false, title: 'Devolució anul·lada', detail: 'No lliuris diners: s’havia registrat, però s’ha anul·lat i el saldo ha tornat a la polsera.' };
   }
-  if (movement.shiftId !== currentShiftId) {
+  if (!fromOpenShift) {
     return {
       ok: false,
       title: 'És d’una altra caixa',
-      detail: `Ja s’havia registrat en una caixa que no és la teva. No lliuris els ${formatEuros(movement.amountCents)} d’aquest calaix: avisa el responsable perquè comprovi si es van lliurar.`,
+      detail: `Ja s’havia registrat en una caixa que no és la que tens oberta. No lliuris els ${formatEuros(movement.amountCents)} d’aquest calaix: avisa el responsable perquè comprovi si es van lliurar.`,
     };
   }
   const give = `Lliura ${formatEuros(movement.amountCents)} en efectiu`;
