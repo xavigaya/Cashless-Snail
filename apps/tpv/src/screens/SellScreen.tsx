@@ -22,7 +22,9 @@ export function SellScreen({ api, context, session, onLogout }: { api: TpvApi; c
   const [loadError, setLoadError] = useState<string | null>(null);
   const [cart, setCart] = useState<Record<string, number>>({});
   const [reading, setReading] = useState<Reading | null>(null);
-  const [busy, setBusy] = useState(false);
+  // Import que s'està cobrant. Es fixa en començar: el catàleg es pot actualitzar mentrestant.
+  const [charging, setCharging] = useState<number | null>(null);
+  const busy = charging !== null;
   const [result, setResult] = useState<ResultState | null>(null);
   const [showVoids, setShowVoids] = useState(false);
   // Si el resultat és incert, repetir la mateixa venda (mateixa polsera i cistella) fa servir
@@ -83,7 +85,7 @@ export function SellScreen({ api, context, session, onLogout }: { api: TpvApi; c
       setResult(sameReadingResult(expected));
       return;
     }
-    setBusy(true);
+    setCharging(total);
     const saleId = attempts.idFor(wristband, cartKey);
     try {
       const res = await api.sale(
@@ -105,7 +107,7 @@ export function SellScreen({ api, context, session, onLogout }: { api: TpvApi; c
       }
       setResult(uncertain ? uncertainResult(e) : errorResult(e, 'No s’ha pogut cobrar'));
     } finally {
-      setBusy(false);
+      setCharging(null);
     }
   }
 
@@ -241,7 +243,7 @@ export function SellScreen({ api, context, session, onLogout }: { api: TpvApi; c
 
       {showVoids && <VoidsModal api={api} onClose={() => setShowVoids(false)} onResult={setResult} />}
       {showRejected && <RejectedModal queue={queue} onClose={() => setShowRejected(false)} />}
-      <WaitOverlay title={busy ? `Cobrant ${formatEuros(total)}…` : null} />
+      <WaitOverlay title={charging === null ? null : `Cobrant ${formatEuros(charging)}…`} />
       <ResultOverlay result={result} onDismiss={() => setResult(null)} />
     </Screen>
   );
