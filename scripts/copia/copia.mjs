@@ -35,7 +35,8 @@ function carpetaEines() {
 function entorn(connexio) {
   const local = connexio.host === '127.0.0.1';
   return {
-    ...process.env,
+    // Una PGHOSTADDR o una PGSERVICE de l'ordinador podria portar la connexió a un altre servidor.
+    ...Object.fromEntries(Object.entries(process.env).filter(([nom]) => !/^PG/i.test(nom))),
     PGHOST: connexio.host,
     PGPORT: String(connexio.port),
     PGUSER: connexio.usuari,
@@ -132,9 +133,16 @@ WHERE s.relkind = 'S' AND s.relnamespace = 'public'::regnamespace
 \\gexec
 `;
 
+/** El disparador que impedeix modificar o esborrar moviments, actiu. */
+const IMMUTABLES = `
+SELECT count(*) FROM pg_trigger
+WHERE tgrelid = to_regclass('public.movements') AND tgfoid = to_regproc('public.movements_immutable') AND tgenabled IN ('O', 'A')
+  AND tgtype & 1 = 1 AND tgtype & 2 = 2 AND tgtype & 8 = 8 AND tgtype & 16 = 16 AND tgqual IS NULL AND tgattr = ''`;
+
 async function avalua(original, connexio) {
   const restaurada = await empremta(connexio);
   const diferencies = compara(original, restaurada);
+  if ((await sql(connexio, IMMUTABLES)) === '0') diferencies.push('movements: els moviments es poden modificar o esborrar (falta la protecció de la base de dades)');
   const endarrerits = await sql(connexio, COMPTADORS);
   for (const comptador of endarrerits.split(/\r?\n/).filter(Boolean)) diferencies.push(`${comptador}: el comptador és més baix que l’últim registre`);
   const saldosQueNoQuadren = Number(await sql(connexio, SALDOS));
@@ -424,6 +432,7 @@ async function fes(opcions) {
   }
   const final = join(carpeta, `${nom}.copia`);
   desaSenseSubstituir(provisional, final);
+  if (!readFileSync(final).equals(fitxer)) throw new Error(`El fitxer ${final} no s’ha desat bé. La còpia comprovada és a ${provisional}.`);
   rmSync(provisional);
   console.log(`Desada a ${final}`);
   if (opcions.segona) {

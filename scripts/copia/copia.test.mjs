@@ -88,6 +88,23 @@ test('avisa si un saldo no és la suma dels seus moviments', async () => {
   assert.deepEqual([forcada.diferencies, forcada.saldosQueNoQuadren], [[], 1]);
 });
 
+test('no dona per bona una còpia on els moviments es poden modificar, encara que l’original ja fos així', async () => {
+  const oberta = await servidor.crea('modificable', 'origen');
+  await sql(oberta, `ALTER TABLE movements DISABLE TRIGGER movements_no_update`);
+  const resultat = await comprova(await copia(oberta, CLAU), CLAU);
+  assert.match(resultat.diferencies.join(), /es poden modificar/);
+  assert.equal(resultat.correcta, false);
+});
+
+test('les variables de PostgreSQL de l’ordinador no desvien la connexió', async () => {
+  Object.assign(process.env, { PGHOSTADDR: '203.0.113.1', PGSERVICE: 'un-altre', PGOPTIONS: '-c search_path=res' });
+  try {
+    assert.equal(await sql(origen, 'SELECT current_database()'), 'origen');
+  } finally {
+    for (const v of ['PGHOSTADDR', 'PGSERVICE', 'PGOPTIONS']) delete process.env[v];
+  }
+});
+
 test('una venda feta durant la còpia no hi entra a mitges', async () => {
   const viva = await servidor.crea('viva', 'origen');
   const fitxer = await copia(viva, CLAU, {
