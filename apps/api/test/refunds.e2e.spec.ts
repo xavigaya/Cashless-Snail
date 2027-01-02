@@ -99,10 +99,11 @@ describe('Devolució del saldo', () => {
 
     it('abans i després del període no es retorna, i el missatge porta les dates', async () => {
       const w = await wristband(800);
-      await admin.patch(event, { refundsFrom: '2030-08-20T08:00:00Z', refundsUntil: '2030-08-27T18:00:00Z' }).expect(200);
+      const year = new Date().getFullYear() + 1;
+      await admin.patch(event, { refundsFrom: `${year}-08-20T08:00:00Z`, refundsUntil: `${year}-08-27T18:00:00Z` }).expect(200);
       const early = await refund(w, 800).expect(422);
       expect(early.body.code).toBe('REFUNDS_NOT_OPEN');
-      expect(early.body.message).toMatch(/20\/8\/2030.*10:00.*27\/8\/2030.*20:00/);
+      expect(early.body.message).toMatch(new RegExp(`20/8/${year}.*10:00.*27/8/${year}.*20:00`));
       await admin.patch(event, { refundsFrom: at(-9), refundsUntil: at(-3) }).expect(200);
       expect((await refund(w, 800).expect(422)).body.code).toBe('REFUNDS_NOT_OPEN');
       await admin.patch(event, open).expect(200);

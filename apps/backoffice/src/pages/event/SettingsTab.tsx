@@ -4,6 +4,12 @@ import { api } from '../../api';
 import { Field, Form, fromLocalInput, MoneyInput, Section, toLocalInput, useAction } from '../../ui';
 import { useEventContext } from './EventLayout';
 
+/** Data del camp, o null si és buit. Si no s'ha editat, es conserva l'original: el camp no té segons ni zona horària. */
+const periodDate = (value: string, original: string | null): string | null => {
+  if (original && value === toLocalInput(original)) return original;
+  return value ? fromLocalInput(value) : null;
+};
+
 export function SettingsTab() {
   const { event, reloadEvent } = useEventContext();
   const [name, setName] = useState(event.name);
@@ -38,8 +44,8 @@ export function SettingsTab() {
               wristbandDepositCents: deposit ?? 0,
               maxBalanceCents: maxBalance ?? event.maxBalanceCents,
               offlineSaleLimitCents: offlineLimit ?? 0,
-              refundsFrom: refundsFrom ? fromLocalInput(refundsFrom) : null,
-              refundsUntil: refundsUntil ? fromLocalInput(refundsUntil) : null,
+              refundsFrom: periodDate(refundsFrom, event.refundsFrom),
+              refundsUntil: periodDate(refundsUntil, event.refundsUntil),
               refundFeeCents: refundFee ?? 0,
             }),
           );
