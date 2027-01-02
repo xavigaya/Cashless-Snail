@@ -52,7 +52,7 @@ export function createApi(options: CreateAppOptions): Hono<AppEnv> {
     cors({
       origin: options.config.corsOrigins,
       allowHeaders: ['Content-Type', 'Authorization', TERMINAL_TOKEN_HEADER],
-      allowMethods: ['GET', 'POST', 'PATCH', 'OPTIONS'],
+      allowMethods: ['GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS'],
       maxAge: 600,
     }),
   );

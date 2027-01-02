@@ -54,7 +54,7 @@ Backoffice (React) ───────────┘
 
 ## Mancances
 
-M1 i M2 estan corregides a `main` i provades en un Android amb polseres; cada mòbil necessita la versió nova de l'app. M4 està corregida a la branca `cashless-snail-spec`, pendent de configurar els entorns de GitHub i de fusionar.
+M1 i M2 estan corregides a `main` i provades en un Android amb polseres; cada mòbil necessita la versió nova de l'app. M4 està corregida i desplegada.
 
 | # | Gravetat | Mancança | Evidència | Resposta |
 | --- | --- | --- | --- | --- |

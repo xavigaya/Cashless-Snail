@@ -107,3 +107,21 @@ El terminal SHALL conservar l’identificador d’una venda quan la resposta sig
 - **GIVEN** una venda incerta feta llegint la polsera per NFC
 - **WHEN** l’operador repeteix la mateixa cistella llegint un QR o un codi
 - **THEN** no s’envia cap venda i la pantalla demana llegir la polsera com la primera vegada, o buidar la cistella si és una altra persona
+
+### Requirement: Errors en repetir una venda incerta
+En repetir una venda incerta, el terminal SHALL oblidar-ne l’identificador només si la resposta és un error de negoci que l’API retorna després de comprovar-lo.
+
+#### Scenario: Saldo insuficient en repetir
+- **GIVEN** una venda incerta
+- **WHEN** es repeteix i l’API respon `INSUFFICIENT_BALANCE`
+- **THEN** es mostra «Saldo insuficient» i un cobrament posterior fa servir un identificador nou
+
+#### Scenario: Resposta que no és de l’API
+- **GIVEN** una venda incerta
+- **WHEN** es repeteix i arriba un 409 o un 422 sense el format de l’API
+- **THEN** la venda continua incerta i el cobrament següent porta el mateix identificador
+
+#### Scenario: Identificador ja registrat amb altres dades
+- **GIVEN** una venda incerta
+- **WHEN** es repeteix i l’API respon `MOVEMENT_CONFLICT`
+- **THEN** la venda continua incerta, i la pantalla demana no tornar a cobrar i avisar el responsable

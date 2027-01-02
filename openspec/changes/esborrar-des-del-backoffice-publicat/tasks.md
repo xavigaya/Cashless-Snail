@@ -2,8 +2,8 @@
 
 ## 1. API
 
-- [ ] 1.1 Afegir una prova de preflight per a cada mètode, amb origen autoritzat i no autoritzat, i veure-la fallar per a `DELETE`
-- [ ] 1.2 Afegir `DELETE` a `allowMethods`
+- [x] 1.1 Afegir una prova de preflight per a cada mètode, amb origen autoritzat i no autoritzat, i veure-la fallar per a `DELETE`
+- [x] 1.2 Afegir `DELETE` a `allowMethods`
 
 ## 2. Verificació
 

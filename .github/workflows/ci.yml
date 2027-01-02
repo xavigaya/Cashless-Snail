@@ -80,7 +80,7 @@ jobs:
           cp supabase/functions/api/index.ts supabase/functions/api/api.js "$RUNNER_TEMP/edge/"
           cd "$RUNNER_TEMP/edge"
           SUPABASE_DB_URL="$TEST_DATABASE_URL" SUPABASE_URL=http://127.0.0.1:8000 \
-          CASHLESS_JWT_SECRET=clau-de-proves-de-la-edge-function-0123456789 \
+          CASHLESS_JWT_SECRET=clau-de-proves-de-la-edge-function-0123456789 CORS_ORIGINS=https://backoffice.test \
             nohup deno run --allow-net --allow-env --allow-read --allow-sys index.ts > edge.log 2>&1 &
           for i in $(seq 1 60); do
             curl -s -o /dev/null http://127.0.0.1:8000/api/meta && exit 0
