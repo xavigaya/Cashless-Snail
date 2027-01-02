@@ -94,6 +94,20 @@ test('no dona per bona una còpia on els moviments es poden modificar, encara qu
   const resultat = await comprova(await copia(oberta, CLAU), CLAU);
   assert.match(resultat.diferencies.join(), /es poden modificar/);
   assert.equal(resultat.correcta, false);
+  // El disparador hi és i està actiu, però ja no impedeix res.
+  for (const cos of ['BEGIN RETURN coalesce(NEW, OLD); END', `BEGIN IF TG_OP = 'DELETE' THEN RETURN OLD; END IF; RAISE EXCEPTION 'immutable'; END`]) {
+    await sql(oberta, `ALTER TABLE movements ENABLE TRIGGER movements_no_update; CREATE OR REPLACE FUNCTION movements_immutable() RETURNS trigger LANGUAGE plpgsql AS $f$ ${cos} $f$;`);
+    assert.match((await comprova(await copia(oberta, CLAU), CLAU)).diferencies.join(), /es poden modificar/, cos);
+  }
+});
+
+test('si a l’original li faltava la seguretat per files, la restauració la hi posa', async () => {
+  const sense = await servidor.crea('sense_rls', 'origen');
+  await sql(sense, `ALTER TABLE products DISABLE ROW LEVEL SECURITY`);
+  const fitxer = await copia(sense, CLAU);
+  const nova = await servidor.crea('amb_rls');
+  assert.equal((await restaura(fitxer, CLAU, nova)).correcta, true);
+  assert.equal(await sql(nova, `SELECT count(*) FROM pg_tables WHERE schemaname = 'public' AND NOT rowsecurity`), '0');
 });
 
 test('les variables de PostgreSQL de l’ordinador no desvien la connexió', async () => {

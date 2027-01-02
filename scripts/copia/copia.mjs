@@ -106,7 +106,7 @@ export function compara(original, restaurada) {
     if (!a || !b) diferencies.push(`${taula}: ${a ? 'falta a la còpia' : 'no és a l’original'}`);
     else if (a.files !== b.files) diferencies.push(`${taula}: ${a.files} files a l’original i ${b.files} a la còpia`);
     else if (a.resum !== b.resum) diferencies.push(`${taula}: el contingut és diferent`);
-    else if (a.protegida !== b.protegida) diferencies.push(`${taula}: la seguretat per files és diferent`);
+    else if (a.protegida && !b.protegida) diferencies.push(`${taula}: ha perdut la seguretat per files`);
   }
   if (JSON.stringify(original.disparadors) !== JSON.stringify(restaurada.disparadors)) diferencies.push('proteccions dels moviments: són diferents');
   return diferencies;
@@ -139,10 +139,35 @@ SELECT count(*) FROM pg_trigger
 WHERE tgrelid = to_regclass('public.movements') AND tgfoid = to_regproc('public.movements_immutable') AND tgenabled IN ('O', 'A')
   AND tgtype & 1 = 1 AND tgtype & 2 = 2 AND tgtype & 8 = 8 AND tgtype & 16 = 16 AND tgqual IS NULL AND tgattr = ''`;
 
+/** Ho intenta de veritat amb un moviment, i ho desfà. Retorna 1 si s'ha pogut modificar o esborrar. */
+const INTENTA_MODIFICAR = `
+BEGIN;
+DO $$
+DECLARE
+  u uuid := (SELECT id FROM public.movements LIMIT 1);
+  n int := 0;
+BEGIN
+  BEGIN
+    UPDATE public.movements SET amount_cents = amount_cents WHERE id = u;
+    IF FOUND THEN n := 1; END IF;
+  EXCEPTION WHEN raise_exception THEN NULL;
+  END;
+  BEGIN
+    DELETE FROM public.movements WHERE id = u;
+    IF FOUND THEN n := 1; END IF;
+  EXCEPTION
+    WHEN raise_exception THEN NULL;
+    WHEN OTHERS THEN n := 1; -- L'ha aturat una altra cosa, com una referència, i no el disparador.
+  END;
+  PERFORM set_config('copia.modificable', n::text, true);
+END $$;
+SELECT current_setting('copia.modificable');
+ROLLBACK;`;
+
 async function avalua(original, connexio) {
   const restaurada = await empremta(connexio);
   const diferencies = compara(original, restaurada);
-  if ((await sql(connexio, IMMUTABLES)) === '0') diferencies.push('movements: els moviments es poden modificar o esborrar (falta la protecció de la base de dades)');
+  if ((await sql(connexio, IMMUTABLES)) === '0' || (await sql(connexio, INTENTA_MODIFICAR)) !== '0') diferencies.push('movements: els moviments es poden modificar o esborrar (falta la protecció de la base de dades)');
   const endarrerits = await sql(connexio, COMPTADORS);
   for (const comptador of endarrerits.split(/\r?\n/).filter(Boolean)) diferencies.push(`${comptador}: el comptador és més baix que l’últim registre`);
   const saldosQueNoQuadren = Number(await sql(connexio, SALDOS));
